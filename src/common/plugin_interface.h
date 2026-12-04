@@ -27,8 +27,8 @@
 //  6) 版本协商: 宿主加载后先读 uiPluginAbiVersion(), 与 kPluginAbiVersion
 //     不一致直接拒绝加载, 避免结构体布局不匹配导致的内存踩踏。
 // =============================================================================
-#ifndef UITEST_UI_PLUGIN_API_H
-#define UITEST_UI_PLUGIN_API_H
+#ifndef UITEST_PLUGIN_INTERFACE_H
+#define UITEST_PLUGIN_INTERFACE_H
 
 #if defined(_WIN32)
 #  define UI_PLUGIN_CALL __cdecl
@@ -107,4 +107,4 @@ UI_PLUGIN_API int UI_PLUGIN_CALL uiPluginAbiVersion();
 
 } // namespace uitest
 
-#endif // UITEST_UI_PLUGIN_API_H
+#endif // UITEST_PLUGIN_INTERFACE_H

@@ -25,3 +25,55 @@ target_compile_features(ui_plugin_api INTERFACE cxx_std_17)
 # 公共输出目录
 set(UI_TEST_HOST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
 set(UI_TEST_PLUGIN_OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin/plugins")
+
+# ---- UI 插件 A ----
+qt_add_library(ui_plugin_a SHARED
+    src/plugin_a/plugin_a.cpp
+    src/plugin_a/plugin_a_window.h
+    src/plugin_a/plugin_a_window.cpp
+)
+qt_add_resources(ui_plugin_a "plugin_a_resources"
+    PREFIX "/plugin_a"
+    FILES
+        src/plugin_a/plugin_a_meta.txt
+)
+target_link_libraries(ui_plugin_a PRIVATE
+    ui_plugin_api
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+)
+target_compile_definitions(ui_plugin_a PRIVATE
+    UI_PLUGIN_BUILD
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+)
+target_include_directories(ui_plugin_a PRIVATE src/plugin_a)
+set_target_properties(ui_plugin_a PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${UI_TEST_PLUGIN_OUTPUT_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY "${UI_TEST_PLUGIN_OUTPUT_DIR}"
+)
+
+# ---- UI 插件 B ----
+qt_add_library(ui_plugin_b SHARED
+    src/plugin_b/plugin_b.cpp
+    src/plugin_b/plugin_b_window.h
+    src/plugin_b/plugin_b_window.cpp
+)
+target_link_libraries(ui_plugin_b PRIVATE
+    ui_plugin_api
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+)
+target_compile_definitions(ui_plugin_b PRIVATE
+    UI_PLUGIN_BUILD
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+)
+target_include_directories(ui_plugin_b PRIVATE src/plugin_b)
+set_target_properties(ui_plugin_b PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${UI_TEST_PLUGIN_OUTPUT_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY "${UI_TEST_PLUGIN_OUTPUT_DIR}"
+)
+
