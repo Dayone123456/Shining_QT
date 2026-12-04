@@ -1,0 +1,246 @@
+{
+    "allPassed": true,
+    "failedChecks": 0,
+    "generatedAt": "2026-12-04T16:32:51",
+    "scenarioCount": 8,
+    "scenarios": [
+        {
+            "checks": [
+                {
+                    "detail": "",
+                    "name": "插件 A / B 加载成功",
+                    "passed": true
+                },
+                {
+                    "detail": "A=true B=true",
+                    "name": "加载后 DLL 出现在进程模块列表里",
+                    "passed": true
+                },
+                {
+                    "detail": "A live=1, B live=1",
+                    "name": "两个插件 UI 创建成功",
+                    "passed": true
+                },
+                {
+                    "detail": "A='UI 插件 A' B='UI 插件 B'",
+                    "name": "插件 UI 身份正确 (windowTitle)",
+                    "passed": true
+                },
+                {
+                    "detail": "activeThreadCount=1",
+                    "name": "插件 B 的后台线程在运行",
+                    "passed": true
+                },
+                {
+                    "detail": "宿主统计活对象数=0",
+                    "name": "销毁 UI 后活对象数归零",
+                    "passed": true
+                },
+                {
+                    "detail": "",
+                    "name": "卸载流程执行成功",
+                    "passed": true
+                },
+                {
+                    "detail": "A gone=true, B gone=true",
+                    "name": "卸载后 DLL 从进程里消失 (真正卸载)",
+                    "passed": true
+                },
+                {
+                    "detail": "基线=53, 卸载后=53",
+                    "name": "已加载模块数回到基线",
+                    "passed": true
+                }
+            ],
+            "durationMs": 254,
+            "name": "load_use_unload",
+            "passed": true,
+            "summary": "加载 -> 建 UI -> 跑事件循环 -> 销毁 UI -> 卸载, 全流程结束后两个 DLL 都已从进程模块列表里消失",
+            "title": "两个 UI 插件同时加载 -> 使用 -> 销毁 -> 真正卸载"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "拒绝卸载: 插件仍有 1 个 UI 未销毁",
+                    "name": "带活 UI 卸载被拒绝",
+                    "passed": true
+                },
+                {
+                    "detail": "isModuleLoaded=true",
+                    "name": "被拒绝后 DLL 仍在进程里 (没被误卸载)",
+                    "passed": true
+                },
+                {
+                    "detail": "",
+                    "name": "清空 UI 后卸载成功",
+                    "passed": true
+                },
+                {
+                    "detail": "gone=true",
+                    "name": "卸载后 DLL 从进程里消失",
+                    "passed": true
+                }
+            ],
+            "durationMs": 4,
+            "name": "guard_refuses_unsafe_unload",
+            "passed": true,
+            "summary": "守卫把'顺序错了必崩'变成了'顺序错了直接拒绝并给出原因', 这是保证最终效果的第一道闸门",
+            "title": "还有活 UI / 活线程时, 加载器拒绝卸载"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "共 20 轮全部通过",
+                    "name": "每一轮加载/卸载后 DLL 都真正消失",
+                    "passed": true
+                },
+                {
+                    "detail": "count=0",
+                    "name": "宿主统计的活插件对象数为 0",
+                    "passed": true
+                },
+                {
+                    "detail": "变化 0 KB",
+                    "name": "私有内存增长在阈值内 (< 16 MB)",
+                    "passed": true
+                }
+            ],
+            "durationMs": 1280,
+            "name": "repeat_cycle_no_leak",
+            "passed": true,
+            "summary": "重复 20 轮后模块全部消失、活对象数为 0, 私有内存没有持续增长",
+            "title": "反复加载 / 卸载 20 轮, 检查模块残留与内存增长"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "host=0x7ffd73210000 plugin=0x7ffd73210000",
+                    "name": "插件 A 与宿主共用同一个 Qt6Core",
+                    "passed": true
+                },
+                {
+                    "detail": "host=0x7ffd72bd0000 plugin=0x7ffd72bd0000",
+                    "name": "插件 A 与宿主共用同一个 Qt6Widgets",
+                    "passed": true
+                },
+                {
+                    "detail": "host=0x7ffd73210000 plugin=0x7ffd73210000",
+                    "name": "插件 B 与宿主共用同一个 Qt6Core",
+                    "passed": true
+                },
+                {
+                    "detail": "host=0x7ffd72bd0000 plugin=0x7ffd72bd0000",
+                    "name": "插件 B 与宿主共用同一个 Qt6Widgets",
+                    "passed": true
+                },
+                {
+                    "detail": "Qt6Widgets=0x7ffd72bd0000",
+                    "name": "卸载插件后宿主自己的 Qt 依然在",
+                    "passed": true
+                }
+            ],
+            "durationMs": 1,
+            "name": "single_qt_instance",
+            "passed": true,
+            "summary": "两个插件都必须是链接宿主同一份 Qt6Core/Qt6Widgets; 如果插件目录里自带一份 Qt, 就会出现两套 QObject 元对象系统, 跨模块的信号槽与类型转换会直接失效甚至崩溃",
+            "title": "宿主与插件共用同一份 Qt DLL (避免双 Qt 实例冲突)"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "activeThreadCount=1",
+                    "name": "插件 B 的工作线程已启动",
+                    "passed": true
+                },
+                {
+                    "detail": "activeThreadCount=0",
+                    "name": "shutdown() 之后线程已停止",
+                    "passed": true
+                },
+                {
+                    "detail": "",
+                    "name": "线程停止后卸载成功",
+                    "passed": true
+                },
+                {
+                    "detail": "gone=true",
+                    "name": "卸载后 DLL 从进程里消失",
+                    "passed": true
+                }
+            ],
+            "durationMs": 185,
+            "name": "thread_cleanup_before_unload",
+            "passed": true,
+            "summary": "线程代码段在 DLL 里, 线程没停就 FreeLibrary 等于把下一条指令扔进已释放内存",
+            "title": "插件内部的后台线程必须在卸载前停掉"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "",
+                    "name": "宿主成功连接插件信号",
+                    "passed": true
+                },
+                {
+                    "detail": "收到 4 次, last=5",
+                    "name": "插件定时器信号确实送达宿主",
+                    "passed": true
+                },
+                {
+                    "detail": "销毁前=4 销毁后=4",
+                    "name": "插件 UI 销毁后不再收到信号 (连接自动断开)",
+                    "passed": true
+                },
+                {
+                    "detail": "卸载后收到 0 次额外回调",
+                    "name": "卸载后继续跑事件循环不崩溃",
+                    "passed": true
+                }
+            ],
+            "durationMs": 616,
+            "name": "cross_module_signal",
+            "passed": true,
+            "summary": "信号连接由发送方 (插件 UI) 的生命周期兜底: UI 销毁时连接自动断开, 所以卸载顺序里 '先销毁 UI, 后卸载 DLL' 同样是硬约束",
+            "title": "宿主订阅插件信号, 卸载后不再有回调"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "",
+                    "name": "第一次卸载成功",
+                    "passed": true
+                },
+                {
+                    "detail": "插件未加载",
+                    "name": "第二次卸载安全失败",
+                    "passed": true
+                }
+            ],
+            "durationMs": 8,
+            "name": "double_unload_safe",
+            "passed": true,
+            "summary": "卸载失败必须返回原因而不是崩溃, 这样宿主才能把错误上报出来",
+            "title": "重复卸载 / 未加载就卸载都必须安全失败"
+        },
+        {
+            "checks": [
+                {
+                    "detail": "exitCode=-1073741819",
+                    "name": "对照实验程序按时结束",
+                    "passed": true
+                },
+                {
+                    "detail": "exitStatus=1 exitCode=0xc0000005",
+                    "name": "错误顺序导致访问冲突 (崩溃)",
+                    "passed": true
+                }
+            ],
+            "durationMs": 163,
+            "name": "bad_order_demo_crashes",
+            "passed": true,
+            "summary": "对照实验确认: 卸载顺序错了, delete 插件 UI 会跳进已经卸载的 DLL 代码段 (0xC0000005)。所以宿主端的卸载守卫是必需的, 不是防御性冗余",
+            "title": "对照实验: 跳过销毁直接卸载 DLL, 宿主访问已失效的虚表会崩溃"
+        }
+    ],
+    "totalChecks": 33
+}
