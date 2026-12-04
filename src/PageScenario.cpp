@@ -1,0 +1,425 @@
+#include "PageScenario.h"
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QJSEngine>
+#include <QPointer>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickView>
+#include <QQuickWindow>
+#include <QTextStream>
+#include <QThread>
+
+namespace scenario {
+
+// ---------------------------------------------------------------------------
+// 名称映射
+// ---------------------------------------------------------------------------
+QString strategyKey(ReleaseStrategy s)
+{
+    switch (s) {
+    case ReleaseStrategy::DeleteImmediate:            return QStringLiteral("delete_immediate");
+    case ReleaseStrategy::DeleteLaterDeferred:        return QStringLiteral("delete_later_deferred");
+    case ReleaseStrategy::ReleaseResourcesThenDelete: return QStringLiteral("release_resources_then_delete");
+    case ReleaseStrategy::ReleaseResourcesDeferred:   return QStringLiteral("release_resources_deferred");
+    case ReleaseStrategy::DeferredWithGc:             return QStringLiteral("deferred_with_gc");
+    case ReleaseStrategy::DeferredWithGcAndTrim:      return QStringLiteral("deferred_with_gc_and_trim");
+    }
+    return QStringLiteral("unknown");
+}
+
+QString strategyName(ReleaseStrategy s)
+{
+    switch (s) {
+    case ReleaseStrategy::DeleteImmediate:            return QStringLiteral("立即 delete");
+    case ReleaseStrategy::DeleteLaterDeferred:        return QStringLiteral("deleteLater + DeferredDelete");
+    case ReleaseStrategy::ReleaseResourcesThenDelete: return QStringLiteral("releaseResources + delete");
+    case ReleaseStrategy::ReleaseResourcesDeferred:   return QStringLiteral("releaseResources + deleteLater");
+    case ReleaseStrategy::DeferredWithGc:             return QStringLiteral("DeferredDelete + JS GC + 清组件缓存");
+    case ReleaseStrategy::DeferredWithGcAndTrim:      return QStringLiteral("DeferredDelete + JS GC + 清缓存 + 工作集裁剪");
+    }
+    return QStringLiteral("未知");
+}
+
+QString strategyDescription(ReleaseStrategy s)
+{
+    switch (s) {
+    case ReleaseStrategy::DeleteImmediate:
+        return QStringLiteral("最直接的写法: 析构函数里 delete 页面对象。");
+    case ReleaseStrategy::DeleteLaterDeferred:
+        return QStringLiteral("deleteLater() 后用 sendPostedEvents(DeferredDelete) 立刻冲刷事件队列。");
+    case ReleaseStrategy::ReleaseResourcesThenDelete:
+        return QStringLiteral("先 releaseResources() 归还场景图/渲染资源, 再 delete 页面。");
+    case ReleaseStrategy::ReleaseResourcesDeferred:
+        return QStringLiteral("先 releaseResources(), 再走 deleteLater + DeferredDelete 流程。");
+    case ReleaseStrategy::DeferredWithGc:
+        return QStringLiteral("销毁后主动触发 JS 垃圾回收并裁剪 QML 组件缓存 (只对引擎常驻的场景有意义)。");
+    case ReleaseStrategy::DeferredWithGcAndTrim:
+        return QStringLiteral("在上一条基础上再调用 EmptyWorkingSet, 让 OS 立刻把物理页换出。");
+    }
+    return QString();
+}
+
+QVector<ReleaseStrategy> allStrategies()
+{
+    return {
+        ReleaseStrategy::DeleteImmediate,
+        ReleaseStrategy::DeleteLaterDeferred,
+        ReleaseStrategy::ReleaseResourcesThenDelete,
+        ReleaseStrategy::ReleaseResourcesDeferred,
+        ReleaseStrategy::DeferredWithGc,
+        ReleaseStrategy::DeferredWithGcAndTrim
+    };
+}
+
+QString pageKindName(PageKind k)
+{
+    switch (k) {
+    case PageKind::View:      return QStringLiteral("QQuickView 独立页面");
+    case PageKind::Engine:    return QStringLiteral("常驻引擎 + QQmlComponent 页面");
+    case PageKind::Component: return QStringLiteral("QQmlComponent 纯对象树 (无窗口)");
+    }
+    return QStringLiteral("未知");
+}
+
+QString pageKindKey(PageKind k)
+{
+    switch (k) {
+    case PageKind::View:      return QStringLiteral("view");
+    case PageKind::Engine:    return QStringLiteral("engine");
+    case PageKind::Component: return QStringLiteral("component");
+    }
+    return QStringLiteral("unknown");
+}
+
+// ---------------------------------------------------------------------------
+// 工具
+// ---------------------------------------------------------------------------
+namespace {
+
+QTextStream &out()
+{
+    static QTextStream s(stdout);
+    return s;
+}
+
+void settle(int ms)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < ms) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        QThread::msleep(2);
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+bool waitForFirstFrame(QQuickWindow *window, int timeoutMs = 5000)
+{
+    if (!window)
+        return false;
+    bool gotFrame = false;
+    QMetaObject::Connection conn = QObject::connect(
+        window, &QQuickWindow::frameSwapped, window, [&gotFrame]() { gotFrame = true; },
+        Qt::QueuedConnection);
+    window->requestUpdate();
+    QElapsedTimer timer;
+    timer.start();
+    while (!gotFrame && timer.elapsed() < timeoutMs) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        QThread::msleep(2);
+    }
+    QObject::disconnect(conn);
+    return gotFrame;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// 页面夹具: 负责创建 / 渲染 / 释放一个 "QML 页面"
+// ---------------------------------------------------------------------------
+class PageHarness
+{
+public:
+    PageHarness(PageKind kind, const QUrl &url)
+        : m_kind(kind)
+        , m_url(url)
+    {
+    }
+
+    ~PageHarness()
+    {
+        release(ReleaseStrategy::DeleteImmediate);
+    }
+
+    bool create(mem::Snapshot *afterCtor, mem::Snapshot *afterCreate, QString *error)
+    {
+        switch (m_kind) {
+        case PageKind::View: {
+            m_view = new QQuickView();
+            m_view->setResizeMode(QQuickView::SizeRootObjectToView);
+            m_view->resize(800, 600);
+            if (afterCtor)
+                *afterCtor = mem::Probe::take(QStringLiteral("afterCtor"));
+            m_view->setSource(m_url);
+            if (m_view->status() == QQuickView::Error) {
+                if (error)
+                    *error = QStringLiteral("QML 加载失败: %1").arg(m_view->errors().first().toString());
+                return false;
+            }
+            m_window = m_view;
+            break;
+        }
+        case PageKind::Engine: {
+            m_engine = new QQmlEngine();
+            if (afterCtor)
+                *afterCtor = mem::Probe::take(QStringLiteral("afterCtor"));
+            m_component = new QQmlComponent(m_engine, m_url);
+            if (m_component->isError()) {
+                if (error)
+                    *error = QStringLiteral("QML 组件编译失败: %1")
+                                 .arg(m_component->errorString().trimmed());
+                return false;
+            }
+            m_object = m_component->create();
+            if (!m_object) {
+                if (error)
+                    *error = QStringLiteral("QML 组件实例化失败");
+                return false;
+            }
+            // 把页面对象挂到窗口上, 引擎保持常驻
+            QQuickItem *item = qobject_cast<QQuickItem *>(m_object.data());
+            if (item) {
+                m_window = new QQuickWindow();
+                m_window->setContent(item, m_url);
+            }
+            break;
+        }
+        case PageKind::Component: {
+            m_engine = new QQmlEngine();
+            if (afterCtor)
+                *afterCtor = mem::Probe::take(QStringLiteral("afterCtor"));
+            m_component = new QQmlComponent(m_engine, m_url);
+            if (m_component->isError()) {
+                if (error)
+                    *error = QStringLiteral("QML 组件编译失败: %1")
+                                 .arg(m_component->errorString().trimmed());
+                return false;
+            }
+            m_object = m_component->create();
+            if (!m_object) {
+                if (error)
+                    *error = QStringLiteral("QML 组件实例化失败");
+                return false;
+            }
+            break;
+        }
+        }
+        if (afterCreate)
+            *afterCreate = mem::Probe::take(QStringLiteral("afterCreate"));
+        return true;
+    }
+
+    bool render()
+    {
+        if (m_kind == PageKind::Component)
+            return true; // 没有窗口就没有场景图
+        if (!m_window)
+            return false;
+        m_window->resize(800, 600);
+        m_window->show();
+        return waitForFirstFrame(m_window);
+    }
+
+    void release(ReleaseStrategy s)
+    {
+        const bool wantResources = (s == ReleaseStrategy::ReleaseResourcesThenDelete
+                                    || s == ReleaseStrategy::ReleaseResourcesDeferred);
+        const bool wantGc = (s == ReleaseStrategy::DeferredWithGc
+                             || s == ReleaseStrategy::DeferredWithGcAndTrim);
+        const bool wantTrim = (s == ReleaseStrategy::DeferredWithGcAndTrim);
+
+        // 1) 先归还场景图 / 渲染资源
+        if (wantResources && m_window) {
+            m_window->releaseResources();
+            settle(50);
+        }
+
+        // 2) 销毁页面
+        switch (m_kind) {
+        case PageKind::View: {
+            if (!m_view)
+                break;
+            if (s == ReleaseStrategy::DeleteImmediate
+                || s == ReleaseStrategy::ReleaseResourcesThenDelete) {
+                delete m_view;
+                m_view = nullptr;
+                m_window = nullptr;
+            } else {
+                m_view->deleteLater();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+                m_view = nullptr;      // 指针交给事件循环
+                m_window = nullptr;
+            }
+            break;
+        }
+        case PageKind::Engine: {
+            // 窗口连同页面对象树一起销毁, 但 QML 引擎常驻
+            if (m_window) {
+                delete m_window;
+                m_window = nullptr;
+            }
+            m_object = nullptr;      // QQuickWindow::setContent 之后所有权归窗口
+            if (m_component) {
+                delete m_component;
+                m_component = nullptr;
+            }
+            break;
+        }
+        case PageKind::Component: {
+            if (m_object) {
+                delete m_object.data();
+                m_object = nullptr;
+            }
+            if (m_component) {
+                delete m_component;
+                m_component = nullptr;
+            }
+            break;
+        }
+        }
+
+        // 3) 冲刷事件队列
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCoreApplication::processEvents(QEventLoop::AllEvents);
+
+        // 4) JS 垃圾回收 + 裁剪 QML 组件缓存 (引擎常驻时才有意义)
+        if (wantGc && m_engine) {
+            m_engine->collectGarbage();
+            m_engine->trimComponentCache();
+        }
+
+        // 5) 让 OS 立刻归还物理页
+        if (wantTrim)
+            mem::Probe::trimProcessWorkingSet();
+    }
+
+    QQmlEngine *engine() const { return m_engine; }
+
+private:
+    PageKind m_kind;
+    QUrl m_url;
+
+    QQuickView *m_view = nullptr;
+    QQuickWindow *m_window = nullptr;
+    QQmlEngine *m_engine = nullptr;
+    QQmlComponent *m_component = nullptr;
+    QPointer<QObject> m_object;
+};
+
+// ---------------------------------------------------------------------------
+// 主流程
+// ---------------------------------------------------------------------------
+RunReport run(const Options &opts)
+{
+    RunReport rep;
+    rep.kind = opts.kind;
+    rep.pageSource = opts.pageUrl.toString();
+    rep.processStart = mem::Probe::take(QStringLiteral("processStart"));
+
+    QElapsedTimer totalTimer;
+    totalTimer.start();
+
+    // ---- 预热: 把一次性开销 (着色器编译、RHI 初始化等) 提前消化掉 ----
+    for (int i = 0; i < opts.warmupCycles; ++i) {
+        PageHarness h(opts.kind, opts.pageUrl);
+        QString err;
+        if (!h.create(nullptr, nullptr, &err)) {
+            rep.qmlWarnings << QStringLiteral("预热失败: %1").arg(err);
+            break;
+        }
+        h.render();
+        h.release(ReleaseStrategy::DeleteImmediate);
+        settle(opts.settleMs);
+    }
+
+    // ---- 释放策略矩阵 ----
+    for (ReleaseStrategy s : allStrategies()) {
+        StrategyResult r;
+        r.strategy = s;
+        r.key = strategyKey(s);
+        r.name = strategyName(s);
+        r.description = strategyDescription(s);
+
+        r.base = mem::Probe::take(QStringLiteral("base"));
+
+        PageHarness h(opts.kind, opts.pageUrl);
+        QString err;
+        if (!h.create(&r.afterCtor, &r.afterCreate, &err)) {
+            r.supported = false;
+            r.note = err;
+            rep.qmlWarnings << QStringLiteral("[%1] %2").arg(r.key, err);
+            rep.strategies.append(r);
+            continue;
+        }
+
+        h.render();
+        r.afterRender = mem::Probe::take(QStringLiteral("afterRender"));
+
+        h.release(s);
+        settle(opts.settleMs);
+        r.afterRelease = mem::Probe::take(QStringLiteral("afterRelease"));
+
+        r.ctorCost = mem::Probe::diff(r.base, r.afterCtor);
+        r.qmlCost = mem::Probe::diff(r.afterCtor, r.afterCreate);
+        r.sgCost = mem::Probe::diff(r.afterCreate, r.afterRender);
+        r.createCost = mem::Probe::diff(r.base, r.afterRender);
+        r.returned = mem::Probe::diff(r.afterRelease, r.afterRender);
+        r.residual = mem::Probe::diff(r.base, r.afterRelease);
+        r.vanishedRegions = mem::Probe::countDisappearedRegions(r.afterRender, r.afterRelease);
+
+        out() << "  [" << r.key << "] 创建=" << mem::Probe::formatDelta(r.createCost.workingSet)
+              << " 工作集 / 归还=" << mem::Probe::formatDelta(r.returned.workingSet)
+              << " / 残留=" << mem::Probe::formatDelta(r.residual.workingSet)
+              << " | 提交量 创建=" << mem::Probe::formatDelta(r.createCost.privateUsage)
+              << " 归还=" << mem::Probe::formatDelta(r.returned.privateUsage) << Qt::endl;
+
+        rep.strategies.append(r);
+    }
+
+    // ---- 循环测试: 反复创建/销毁, 看有没有累积泄漏 ----
+    for (ReleaseStrategy s : allStrategies()) {
+        const QString key = strategyKey(s);
+        for (int i = 0; i < opts.measureCycles; ++i) {
+            CycleResult c;
+            c.index = i;
+            c.strategyKey = key;
+            c.base = mem::Probe::take(QStringLiteral("cycle-base"));
+            {
+                PageHarness h(opts.kind, opts.pageUrl);
+                QString err;
+                if (!h.create(nullptr, nullptr, &err)) {
+                    rep.qmlWarnings << QStringLiteral("循环测试失败: %1").arg(err);
+                    break;
+                }
+                h.render();
+                c.afterRender = mem::Probe::take(QStringLiteral("cycle-render"));
+                h.release(s);
+                settle(opts.settleMs);
+                c.afterRelease = mem::Probe::take(QStringLiteral("cycle-release"));
+            }
+            c.createCost = mem::Probe::diff(c.base, c.afterRender);
+            c.residual = mem::Probe::diff(c.base, c.afterRelease);
+            rep.cycles.append(c);
+        }
+    }
+
+    rep.processEnd = mem::Probe::take(QStringLiteral("processEnd"));
+    rep.durationMs = totalTimer.elapsed();
+    return rep;
+}
+
+} // namespace scenario

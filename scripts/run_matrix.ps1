@@ -1,0 +1,69 @@
+# 批量运行 QML 页面内存测试矩阵
+#
+# 用法:
+#   powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1
+#
+# 需要先完成 CMake 配置 + 编译 (见 README)。
+param(
+    [string]$Exe = "build\bin\qml_memory_test.exe",
+    [string]$OutDir = "results",
+    [int]$Cycles = 3,
+    [int]$SettleMs = 200,
+    [int]$Warmup = 1
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$exePath = Join-Path $root $Exe
+$outPath = Join-Path $root $OutDir
+
+if (-not (Test-Path $exePath)) {
+    Write-Error "找不到可执行文件: $exePath (请先编译)"
+}
+
+New-Item -ItemType Directory -Force -Path $outPath | Out-Null
+
+# platform / rhi / render-loop / kind
+$combos = @(
+    @{ platform = 'offscreen'; rhi = 'software'; loop = 'basic';    kind = 'view' },
+    @{ platform = 'offscreen'; rhi = 'software'; loop = 'threaded'; kind = 'view' },
+    @{ platform = 'windows';   rhi = 'd3d11';   loop = 'threaded'; kind = 'view' },
+    @{ platform = 'windows';   rhi = 'd3d11';   loop = 'basic';    kind = 'view' },
+    @{ platform = 'offscreen'; rhi = 'software'; loop = 'basic';    kind = 'engine' },
+    @{ platform = 'windows';   rhi = 'd3d11';   loop = 'threaded'; kind = 'engine' },
+    @{ platform = 'offscreen'; rhi = 'software'; loop = 'basic';    kind = 'component' }
+)
+
+foreach ($c in $combos) {
+    $tag = "{0}_{1}_{2}_{3}" -f $c.kind, $c.platform, $c.rhi, $c.loop
+    $json = Join-Path $outPath "$tag.json"
+    $md = Join-Path $outPath "$tag.md"
+    $log = Join-Path $outPath "$tag.log"
+    Write-Host "=== 运行 $tag ===" -ForegroundColor Cyan
+
+    $appArgs = @{
+        '--platform'    = $c.platform
+        '--rhi'         = $c.rhi
+        '--render-loop' = $c.loop
+        '--kind'        = $c.kind
+        '--warmup'      = $Warmup
+        '--cycles'      = $Cycles
+        '--settle-ms'   = $SettleMs
+        '--json'        = $json
+        '--markdown'    = $md
+    }
+    & $exePath @appArgs *> $log
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "$tag 退出码 $LASTEXITCODE, 详见 $log"
+    }
+}
+
+Write-Host "结果已输出到 $outPath" -ForegroundColor Green
+
+$python = (Get-Command python -ErrorAction SilentlyContinue).Source
+if (-not $python) { $python = 'D:\Python3.10.11\python.exe' }
+if (Test-Path $python) {
+    & $python (Join-Path $root 'scripts\build_report.py') --results $outPath --out (Join-Path $root 'docs\qml-memory-report.md')
+    Write-Host "报告已生成: docs\qml-memory-report.md" -ForegroundColor Green
+}
