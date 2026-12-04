@@ -1,7 +1,7 @@
 {
     "allPassed": true,
     "failedChecks": 0,
-    "generatedAt": "2026-12-04T16:32:51",
+    "generatedAt": "2026-12-04T16:34:30",
     "scenarioCount": 8,
     "scenarios": [
         {
@@ -52,7 +52,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 254,
+            "durationMs": 224,
             "name": "load_use_unload",
             "passed": true,
             "summary": "加载 -> 建 UI -> 跑事件循环 -> 销毁 UI -> 卸载, 全流程结束后两个 DLL 都已从进程模块列表里消失",
@@ -81,7 +81,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 4,
+            "durationMs": 3,
             "name": "guard_refuses_unsafe_unload",
             "passed": true,
             "summary": "守卫把'顺序错了必崩'变成了'顺序错了直接拒绝并给出原因', 这是保证最终效果的第一道闸门",
@@ -105,7 +105,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 1280,
+            "durationMs": 1228,
             "name": "repeat_cycle_no_leak",
             "passed": true,
             "summary": "重复 20 轮后模块全部消失、活对象数为 0, 私有内存没有持续增长",
@@ -114,27 +114,27 @@
         {
             "checks": [
                 {
-                    "detail": "host=0x7ffd73210000 plugin=0x7ffd73210000",
+                    "detail": "host=0x7ffdbb8c0000 plugin=0x7ffdbb8c0000",
                     "name": "插件 A 与宿主共用同一个 Qt6Core",
                     "passed": true
                 },
                 {
-                    "detail": "host=0x7ffd72bd0000 plugin=0x7ffd72bd0000",
+                    "detail": "host=0x7ffd73630000 plugin=0x7ffd73630000",
                     "name": "插件 A 与宿主共用同一个 Qt6Widgets",
                     "passed": true
                 },
                 {
-                    "detail": "host=0x7ffd73210000 plugin=0x7ffd73210000",
+                    "detail": "host=0x7ffdbb8c0000 plugin=0x7ffdbb8c0000",
                     "name": "插件 B 与宿主共用同一个 Qt6Core",
                     "passed": true
                 },
                 {
-                    "detail": "host=0x7ffd72bd0000 plugin=0x7ffd72bd0000",
+                    "detail": "host=0x7ffd73630000 plugin=0x7ffd73630000",
                     "name": "插件 B 与宿主共用同一个 Qt6Widgets",
                     "passed": true
                 },
                 {
-                    "detail": "Qt6Widgets=0x7ffd72bd0000",
+                    "detail": "Qt6Widgets=0x7ffd73630000",
                     "name": "卸载插件后宿主自己的 Qt 依然在",
                     "passed": true
                 }
@@ -168,7 +168,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 185,
+            "durationMs": 192,
             "name": "thread_cleanup_before_unload",
             "passed": true,
             "summary": "线程代码段在 DLL 里, 线程没停就 FreeLibrary 等于把下一条指令扔进已释放内存",
@@ -197,7 +197,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 616,
+            "durationMs": 610,
             "name": "cross_module_signal",
             "passed": true,
             "summary": "信号连接由发送方 (插件 UI) 的生命周期兜底: UI 销毁时连接自动断开, 所以卸载顺序里 '先销毁 UI, 后卸载 DLL' 同样是硬约束",
@@ -216,7 +216,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 8,
+            "durationMs": 6,
             "name": "double_unload_safe",
             "passed": true,
             "summary": "卸载失败必须返回原因而不是崩溃, 这样宿主才能把错误上报出来",
@@ -235,7 +235,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 163,
+            "durationMs": 175,
             "name": "bad_order_demo_crashes",
             "passed": true,
             "summary": "对照实验确认: 卸载顺序错了, delete 插件 UI 会跳进已经卸载的 DLL 代码段 (0xC0000005)。所以宿主端的卸载守卫是必需的, 不是防御性冗余",

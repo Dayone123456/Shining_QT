@@ -16,7 +16,8 @@ param(
     [string]$ExtraLibDir = "D:\msvc_extra",
     [string]$FallbackSdkHeaders = "D:\winsdk_pkg\c\Include",
     [string]$FallbackSdkLibs = "D:\sdkx64\c",
-    [string]$FallbackSdkBin = "D:\winsdk_pkg\c\bin"
+    [string]$FallbackSdkBin = "D:\winsdk_pkg\c\bin",
+    [switch]$Fresh
 )
 
 $ErrorActionPreference = 'Stop'
@@ -86,7 +87,8 @@ if (Test-Path $ExtraLibDir) { $env:LIB = $env:LIB + ';' + $ExtraLibDir }
 
 # ---- 6. 配置 + 编译 ----
 $buildPath = Join-Path $root $BuildDir
-$cmd = '"' + $cmake + '" -S "' + $root + '" -B "' + $buildPath + '" -G Ninja -DCMAKE_BUILD_TYPE=' + $Config +
+$freshFlag = if ($Fresh) { '--fresh ' } else { '' }
+$cmd = '"' + $cmake + '" ' + $freshFlag + '-S "' + $root + '" -B "' + $buildPath + '" -G Ninja -DCMAKE_BUILD_TYPE=' + $Config +
        ' -DCMAKE_PREFIX_PATH="' + $QtDir + '" -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe' +
        ' -DCMAKE_MAKE_PROGRAM="' + $ninja + '" && "' + $cmake + '" --build "' + $buildPath + '"'
 
