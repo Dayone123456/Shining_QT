@@ -59,7 +59,7 @@ void probeMessageHandler(QtMsgType type, const QMessageLogContext &, const QStri
     }
     QTextStream out(stdout);
     out << "[" << g_phase << "][" << levelName(type) << "]"
-        << " ws=" << mem::Probe::formatBytes(g_probeSnapshot.workingSetTrimmed)
+        << " ws=" << mem::Probe::formatBytes(g_probeSnapshot.workingSet)
         << " commit=" << mem::Probe::formatBytes(g_probeSnapshot.privateUsage)
         << " virt=" << mem::Probe::formatBytes(g_probeSnapshot.virtualTotal)
         << " | " << msg << Qt::endl;
@@ -88,7 +88,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption optKind(QStringList() << QStringLiteral("kind"),
         QStringLiteral("页面模型: view | engine | component"), QStringLiteral("view"));
     const QCommandLineOption optQml(QStringList() << QStringLiteral("qml"),
-        QStringLiteral("要测试的 QML 文件路径 (默认为内置测试页面)"), QString());
+        QStringLiteral("要测试的 QML 文件路径 (默认为内置测试页面)"), QStringLiteral("path"));
     const QCommandLineOption optWarmup(QStringList() << QStringLiteral("warmup"),
         QStringLiteral("预热轮次 (消化一次性开销)"), QStringLiteral("1"));
     const QCommandLineOption optCycles(QStringList() << QStringLiteral("cycles"),
@@ -96,9 +96,9 @@ int main(int argc, char *argv[])
     const QCommandLineOption optSettle(QStringList() << QStringLiteral("settle-ms"),
         QStringLiteral("每个阶段之间的静默时间 (毫秒)"), QStringLiteral("200"));
     const QCommandLineOption optJson(QStringList() << QStringLiteral("json"),
-        QStringLiteral("JSON 结果输出路径"), QString());
+        QStringLiteral("JSON 结果输出路径"), QStringLiteral("path"));
     const QCommandLineOption optMarkdown(QStringList() << QStringLiteral("markdown"),
-        QStringLiteral("Markdown 结果输出路径"), QString());
+        QStringLiteral("Markdown 结果输出路径"), QStringLiteral("path"));
     const QCommandLineOption optNoProbe(QStringList() << QStringLiteral("no-probe-log"),
         QStringLiteral("关闭日志探针 (不附加内存状态)"));
 
@@ -113,7 +113,13 @@ int main(int argc, char *argv[])
     parser.addOption(optJson);
     parser.addOption(optMarkdown);
     parser.addOption(optNoProbe);
-    parser.process(QCoreApplication::arguments());
+    // 注意: 必须在这里手动收集参数, 因为 QGuiApplication 还没创建,
+    // 而 QCoreApplication::arguments() 在没有实例时返回空列表。
+    QStringList cliArgs;
+    cliArgs.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+        cliArgs.append(QString::fromLocal8Bit(argv[i]));
+    parser.process(cliArgs);
 
     // 必须在 QGuiApplication 构造之前设置
     qputenv("QT_QPA_PLATFORM", parser.value(optPlatform).toLocal8Bit());

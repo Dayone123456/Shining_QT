@@ -47,6 +47,7 @@ struct StrategyResult
     mem::Snapshot afterCreate;  // QML 解析 + 对象树构建完成
     mem::Snapshot afterRender;  // 首帧渲染完成
     mem::Snapshot afterRelease; // 释放 + 静默期结束
+    mem::Snapshot afterReleaseTrimmed; // 释放后再强制裁剪工作集
 
     mem::Delta ctorCost;   // afterCtor   - base
     mem::Delta qmlCost;    // afterCreate - afterCtor
@@ -54,6 +55,7 @@ struct StrategyResult
     mem::Delta createCost; // afterRender - base
     mem::Delta returned;   // afterRender - afterRelease  (>0 表示还给系统)
     mem::Delta residual;   // afterRelease - base        (残留)
+    mem::Delta reclaimable; // afterReleaseTrimmed - afterRelease (还可被 OS 换出的)
 
     int vanishedRegions = 0;
 };
@@ -82,6 +84,9 @@ struct RunReport
     QVector<CycleResult> cycles;
     mem::Snapshot processStart;
     mem::Snapshot processEnd;
+    // 常驻 QML 引擎的固定成本 (engine / component 场景才有):
+    // 引擎 + 已加载的 QML 模块类型缓存, 在预热结束后采样。
+    mem::Snapshot residentEngine;
     qint64 durationMs = 0;
 };
 

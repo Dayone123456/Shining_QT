@@ -22,7 +22,6 @@ QJsonObject snapshotToJson(const mem::Snapshot &s)
     o.insert(QStringLiteral("workingSet"), static_cast<double>(s.workingSet));
     o.insert(QStringLiteral("workingSetTrimmed"), static_cast<double>(s.workingSetTrimmed));
     o.insert(QStringLiteral("peakWorkingSet"), static_cast<double>(s.peakWorkingSet));
-    o.insert(QStringLiteral("privateWorkingSet"), static_cast<double>(s.privateWorkingSet));
     o.insert(QStringLiteral("privateUsage"), static_cast<double>(s.privateUsage));
     o.insert(QStringLiteral("pagefileUsage"), static_cast<double>(s.pagefileUsage));
     o.insert(QStringLiteral("virtualTotal"), static_cast<double>(s.virtualTotal));
@@ -43,8 +42,7 @@ QJsonObject deltaToJson(const mem::Delta &d)
 {
     QJsonObject o;
     o.insert(QStringLiteral("workingSet"), static_cast<double>(d.workingSet));
-    o.insert(QStringLiteral("workingSetRaw"), static_cast<double>(d.workingSetRaw));
-    o.insert(QStringLiteral("privateWorkingSet"), static_cast<double>(d.privateWorkingSet));
+    o.insert(QStringLiteral("workingSetTrimmed"), static_cast<double>(d.workingSetTrimmed));
     o.insert(QStringLiteral("privateUsage"), static_cast<double>(d.privateUsage));
     o.insert(QStringLiteral("virtualTotal"), static_cast<double>(d.virtualTotal));
     o.insert(QStringLiteral("commitTotal"), static_cast<double>(d.commitTotal));
@@ -79,6 +77,9 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
     root.insert(QStringLiteral("meta"), meta);
     root.insert(QStringLiteral("processStart"), snapshotToJson(rep.processStart));
     root.insert(QStringLiteral("processEnd"), snapshotToJson(rep.processEnd));
+    // 常驻引擎的固定成本 (只有 engine / component 场景才有)
+    if (!rep.residentEngine.label.isEmpty())
+        root.insert(QStringLiteral("residentEngine"), snapshotToJson(rep.residentEngine));
 
     QJsonArray strategies;
     for (const scenario::StrategyResult &s : rep.strategies) {
@@ -93,7 +94,8 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
             { QStringLiteral("afterCtor"), snapshotToJson(s.afterCtor) },
             { QStringLiteral("afterCreate"), snapshotToJson(s.afterCreate) },
             { QStringLiteral("afterRender"), snapshotToJson(s.afterRender) },
-            { QStringLiteral("afterRelease"), snapshotToJson(s.afterRelease) }
+            { QStringLiteral("afterRelease"), snapshotToJson(s.afterRelease) },
+            { QStringLiteral("afterReleaseTrimmed"), snapshotToJson(s.afterReleaseTrimmed) }
         });
         o.insert(QStringLiteral("deltas"), QJsonObject{
             { QStringLiteral("ctorCost"), deltaToJson(s.ctorCost) },
@@ -101,7 +103,8 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
             { QStringLiteral("sgCost"), deltaToJson(s.sgCost) },
             { QStringLiteral("createCost"), deltaToJson(s.createCost) },
             { QStringLiteral("returned"), deltaToJson(s.returned) },
-            { QStringLiteral("residual"), deltaToJson(s.residual) }
+            { QStringLiteral("residual"), deltaToJson(s.residual) },
+            { QStringLiteral("reclaimable"), deltaToJson(s.reclaimable) }
         });
         o.insert(QStringLiteral("vanishedRegions"), s.vanishedRegions);
         strategies.append(o);
@@ -190,18 +193,19 @@ QString buildMarkdown(const scenario::RunReport &rep)
     s << "## 2. 释放手段对比矩阵" << Qt::endl << Qt::endl;
     s << bt << "归还" << bt << " = 释放后回到基线的量 (>0 表示还给系统); " << bt << "残留" << bt
       << " = 释放完仍占用的量。" << Qt::endl << Qt::endl;
-    s << "| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 线程变化 |"
+    s << "| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 还能换出 | 线程变化 |"
       << Qt::endl;
-    s << "| --- | --- | --- | --- | --- | --- | --- | --- |" << Qt::endl;
+    s << "| --- | --- | --- | --- | --- | --- | --- | --- | --- |" << Qt::endl;
     for (const scenario::StrategyResult &r : rep.strategies) {
         if (!r.supported) {
-            s << "| " << r.name << " | 不支持 | - | - | - | - | - | - |" << Qt::endl;
+            s << "| " << r.name << " | 不支持 | - | - | - | - | - | - | - |" << Qt::endl;
             continue;
         }
         s << "| " << r.name << " | " << deltaCell(r.returned.virtualTotal) << " | "
           << deltaCell(r.returned.privateUsage) << " | " << deltaCell(r.returned.workingSet) << " | "
           << deltaCell(r.residual.virtualTotal) << " | " << deltaCell(r.residual.privateUsage) << " | "
-          << deltaCell(r.residual.workingSet) << " | " << r.residual.threadCount << " |" << Qt::endl;
+          << deltaCell(r.residual.workingSet) << " | " << deltaCell(r.reclaimable.workingSet)
+          << " | " << r.residual.threadCount << " |" << Qt::endl;
     }
     s << Qt::endl;
 

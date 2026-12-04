@@ -1,4 +1,4 @@
-# 批量运行 QML 页面内存测试矩阵
+﻿# 批量运行 QML 页面内存测试矩阵
 #
 # 用法:
 #   powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1
@@ -9,7 +9,8 @@ param(
     [string]$OutDir = "results",
     [int]$Cycles = 3,
     [int]$SettleMs = 200,
-    [int]$Warmup = 1
+    [int]$Warmup = 1,
+    [string]$QtBin = "D:\Qt\6.8.3\msvc2022_64\bin"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +23,9 @@ if (-not (Test-Path $exePath)) {
 }
 
 New-Item -ItemType Directory -Force -Path $outPath | Out-Null
+
+# Qt 运行库必须在 PATH 里
+if (Test-Path $QtBin) { $env:PATH = $QtBin + ';' + $env:PATH }
 
 # platform / rhi / render-loop / kind
 $combos = @(
@@ -41,17 +45,17 @@ foreach ($c in $combos) {
     $log = Join-Path $outPath "$tag.log"
     Write-Host "=== 运行 $tag ===" -ForegroundColor Cyan
 
-    $appArgs = @{
-        '--platform'    = $c.platform
-        '--rhi'         = $c.rhi
-        '--render-loop' = $c.loop
-        '--kind'        = $c.kind
-        '--warmup'      = $Warmup
-        '--cycles'      = $Cycles
-        '--settle-ms'   = $SettleMs
-        '--json'        = $json
-        '--markdown'    = $md
-    }
+    $appArgs = @(
+        '--platform', $c.platform,
+        '--rhi', $c.rhi,
+        '--render-loop', $c.loop,
+        '--kind', $c.kind,
+        '--warmup', $Warmup,
+        '--cycles', $Cycles,
+        '--settle-ms', $SettleMs,
+        '--json', $json,
+        '--markdown', $md
+    )
     & $exePath @appArgs *> $log
 
     if ($LASTEXITCODE -ne 0) {

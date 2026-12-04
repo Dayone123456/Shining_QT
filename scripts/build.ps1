@@ -1,63 +1,108 @@
-# 用 VS2026 + CMake 编译 qml_memory_test
+﻿# 用 VS2026 (MSVC v14.52) + CMake 编译 qml_memory_test
 #
 # 用法:
 #   powershell -ExecutionPolicy Bypass -File scripts`build.ps1
 #
-# 原理: 用 vswhere 找到 VS2026 实例, 通过 vcvars64.bat 载入 MSVC 编译环境,
-#       再用 CMake + Ninja 编译 (Ninja 缺失时回退到 Visual Studio 生成器)。
+# 工具链自动发现:
+#   编译器   : VS2026 的 VC`Tools`MSVC (cl.exe / link.exe / lib.exe)
+#   SDK 头文件: 优先用 VS 自带的 Windows Kits, 没有则用 nuget 版 Microsoft.Windows.SDK.CPP
+#   SDK 库    : 优先用 VS 自带的 Windows Kits, 没有则用 nuget 版 microsoft.windows.sdk.cpp.x64
+#   CRT 导入库 : 工具集自带 + 由 redist DLL 生成的 msvcp140.lib 等
 param(
-    [string]$QtDir = "D:`Qt`6.8.3`msvc2022_64",
+    [string]$QtDir = "D:\Qt\6.8.3\msvc2022_64",
     [string]$BuildDir = "build",
-    [string]$Config = "Release"
+    [string]$Config = "Release",
+    [string]$VsRoot = "C:\Program Files\Microsoft Visual Studio\18\Community",
+    [string]$ExtraLibDir = "D:\msvc_extra",
+    [string]$FallbackSdkHeaders = "D:\winsdk_pkg\c\Include",
+    [string]$FallbackSdkLibs = "D:\sdkx64\c",
+    [string]$FallbackSdkBin = "D:\winsdk_pkg\c\bin"
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# ---- 1. 找 cmake ----
+# ---- 1. cmake ----
 $cmake = (Get-Command cmake -ErrorAction SilentlyContinue).Source
 if (-not $cmake) {
-    $candidate = Get-ChildItem "$env:LOCALAPPDATA`Programs`CMake`bin`cmake.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($candidate) { $cmake = $candidate.FullName }
+    $cands = @("$env:LOCALAPPDATA\Programs\CMake\bin\cmake.exe", "C:\Program Files\CMake\bin\cmake.exe")
+    $cands += Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter cmake.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    $c = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if ($c) { $cmake = $c }
 }
-if (-not $cmake) { Write-Error "找不到 cmake, 请先安装 (winget install Kitware.CMake --scope user)" }
-Write-Host "cmake: $cmake"
+if (-not $cmake) { Write-Error "找不到 cmake" }
 
-# ---- 2. 找 VS2026 (vswhere) ----
-$vswhere = "C:`Program Files (x86)`Microsoft Visual Studio`Installer`vswhere.exe"
-if (-not (Test-Path $vswhere)) { Write-Error "找不到 vswhere: $vswhere" }
-
-$vsPath = & $vswhere -products * -prerelease -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
-if (-not $vsPath) {
-    $vsPath = & $vswhere -products * -prerelease -property installationPath | Select-Object -First 1
-}
-if (-not $vsPath) { Write-Error "找不到带 C++ 工具链的 Visual Studio 实例" }
-Write-Host "VS: $vsPath"
-
-$vcvars = Join-Path $vsPath "VC`Auxiliary`Build`vcvars64.bat"
-if (-not (Test-Path $vcvars)) { Write-Error "找不到 vcvars64.bat: $vcvars" }
-
-# ---- 3. 选生成器 ----
+# ---- 2. ninja ----
 $ninja = (Get-Command ninja -ErrorAction SilentlyContinue).Source
 if (-not $ninja) {
-    $ninja = Get-ChildItem "$env:LOCALAPPDATA`Microsoft`WinGet`Packages" -Filter ninja.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+    $cands = @("D:\Python3.10.11\Scripts\ninja.exe")
+    $cands += Get-ChildItem (Join-Path $VsRoot "Common7") -Filter ninja.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+    $n = $cands | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if ($n) { $ninja = $n }
 }
-if (-not $ninja) {
-    $ninja = Get-ChildItem (Join-Path $vsPath "Common7`IDE`CommonExtensions`Microsoft`CMake") -Filter ninja.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-}
+if (-not $ninja) { Write-Error "找不到 ninja (pip install ninja)" }
+Write-Host "cmake : $cmake"
+Write-Host "ninja : $ninja"
 
-# ---- 4. 配置 + 编译 ----
-if ($ninja) {
-    Write-Host "ninja: $ninja"
-    $cmd = 'call "' + $vcvars + '" && "' + $cmake + '" -S "' + $root + '" -B "' + (Join-Path $root $BuildDir) + '" -G Ninja -DCMAKE_BUILD_TYPE=' + $Config + ' -DCMAKE_PREFIX_PATH="' + $QtDir + '" && "' + $cmake + '" --build "' + (Join-Path $root $BuildDir) + '"'
-} else {
-    Write-Host "未找到 ninja, 回退到 Visual Studio 生成器"
-    $cmd = 'call "' + $vcvars + '" && "' + $cmake + '" -S "' + $root + '" -B "' + (Join-Path $root $BuildDir) + '" -DCMAKE_PREFIX_PATH="' + $QtDir + '" && "' + $cmake + '" --build "' + (Join-Path $root $BuildDir) + '" --config ' + $Config
+# ---- 3. MSVC 工具集 ----
+$toolset = Get-ChildItem (Join-Path $VsRoot "VC\Tools\MSVC") -Directory -ErrorAction SilentlyContinue |
+           Sort-Object { [version]($_.Name -replace '[^0-9.].*$','') } -Descending | Select-Object -First 1
+if (-not $toolset) { Write-Error "找不到 MSVC 工具集" }
+$tcBin = Join-Path $toolset.FullName "bin\Hostx64\x64"
+if (-not (Test-Path (Join-Path $tcBin "cl.exe"))) { Write-Error "找不到 cl.exe" }
+Write-Host "MSVC  : $($toolset.Name)"
+
+# ---- 4. Windows SDK 头文件 / 库 / 工具 ----
+$sdkIncDirs = @()
+$sdkLibDirs = @()
+$sdkBinDir = $null
+
+$vsSdk = "C:\Program Files (x86)\Windows Kits\10"
+$vsInc = Get-ChildItem (Join-Path $vsSdk "Include") -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if ($vsInc) {
+    $sdkIncDirs = @('ucrt','um','shared','winrt','cppwinrt') | ForEach-Object { Join-Path $vsInc.FullName $_ } | Where-Object { Test-Path $_ }
+    $sdkLibDirs = @((Join-Path $vsSdk "Lib\$($vsInc.Name)\ucrt\x64"), (Join-Path $vsSdk "Lib\$($vsInc.Name)\um\x64"))
+    $sdkBinDir = Join-Path $vsSdk "bin\$($vsInc.Name)\x64"
+    Write-Host "SDK   : VS 自带 $($vsInc.Name)"
 }
+if ($sdkIncDirs.Count -eq 0 -or ($sdkLibDirs | Where-Object { Test-Path $_ }).Count -eq 0) {
+    $fbInc = Get-ChildItem $FallbackSdkHeaders -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    if (-not $fbInc) { Write-Error "找不到 Windows SDK 头文件" }
+    $sdkIncDirs = @('ucrt','um','shared','winrt','cppwinrt') | ForEach-Object { Join-Path $fbInc.FullName $_ } | Where-Object { Test-Path $_ }
+    $sdkLibDirs = @((Join-Path $FallbackSdkLibs "ucrt\x64"), (Join-Path $FallbackSdkLibs "um\x64"))
+    $sdkBinDir = Join-Path $FallbackSdkBin "$($fbInc.Name)\x64"
+    Write-Host "SDK   : nuget 版 $($fbInc.Name)"
+}
+$sdkLibDirs = @($sdkLibDirs | Where-Object { Test-Path $_ })
+if (-not $sdkBinDir -or -not (Test-Path $sdkBinDir)) { $sdkBinDir = $null }
+
+# ---- 5. 组装编译环境 ----
+$env:PATH = "$tcBin;" + $env:PATH
+if ($sdkBinDir) { $env:PATH = "$sdkBinDir;" + $env:PATH }
+$env:INCLUDE = (@((Join-Path $toolset.FullName "include")) + $sdkIncDirs) -join ';'
+$env:LIB = (@((Join-Path $toolset.FullName "lib\x64")) + $sdkLibDirs) -join ';'
+if (Test-Path $ExtraLibDir) { $env:LIB = $env:LIB + ';' + $ExtraLibDir }
+Write-Host ("INCLUDE: " + $env:INCLUDE)
+Write-Host ("LIB    : " + $env:LIB)
+
+# ---- 6. 配置 + 编译 ----
+$buildPath = Join-Path $root $BuildDir
+$cmd = '"' + $cmake + '" -S "' + $root + '" -B "' + $buildPath + '" -G Ninja -DCMAKE_BUILD_TYPE=' + $Config +
+       ' -DCMAKE_PREFIX_PATH="' + $QtDir + '" -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe' +
+       ' -DCMAKE_MAKE_PROGRAM="' + $ninja + '" && "' + $cmake + '" --build "' + $buildPath + '"'
 
 Write-Host "开始编译..." -ForegroundColor Cyan
 cmd /c $cmd
 if ($LASTEXITCODE -ne 0) { Write-Error "编译失败 (exit $LASTEXITCODE)" }
 
-Write-Host "编译完成: $(Join-Path $root $BuildDir)`bin`qml_memory_test.exe" -ForegroundColor Green
+# ---- 7. 拷贝 MSVC 运行库到输出目录 ----
+$outDir = Join-Path $buildPath "bin"
+$redist = Get-ChildItem (Join-Path $VsRoot "VC\Redist\MSVC") -Recurse -Filter "msvcp140.dll" -ErrorAction SilentlyContinue |
+          Where-Object { $_.DirectoryName -match "x64" -and $_.DirectoryName -notmatch "onecore" } | Select-Object -First 1
+if ($redist -and (Test-Path $outDir)) {
+    Copy-Item (Join-Path $redist.DirectoryName "*.dll") $outDir -Force -ErrorAction SilentlyContinue
+    Write-Host "已复制 MSVC 运行库到 $outDir"
+}
+
+Write-Host ("编译完成: " + (Join-Path $outDir "qml_memory_test.exe")) -ForegroundColor Green

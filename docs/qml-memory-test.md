@@ -30,7 +30,8 @@ Windows 上"内存占用"至少指四件不同的事, 混在一起看会得出�
 3. 加载并实例化 QML → 记录 `afterCreate`;
 4. 渲染首帧 (等待 `QQuickWindow::frameSwapped`) → 记录 `afterRender`;
 5. 按指定手段释放页面 → 静默期 (默认 200 ms, 期间持续 `processEvents`) → 记录 `afterRelease`;
-6. 计算:
+6. 再补一次强制裁剪采样 `afterReleaseTrimmed`, 用来看"还有多少物理页能被 OS 立刻收回";
+7. 计算:
    - **创建成本** = `afterRender - base`;
    - **归还** = `afterRender - afterRelease` (正数 = 真的还给系统了);
    - **残留** = `afterRelease - base` (释放完仍然占着).
@@ -40,8 +41,13 @@ Windows 上"内存占用"至少指四件不同的事, 混在一起看会得出�
 | `--kind` | 含义 | 引擎生命周期 |
 | --- | --- | --- |
 | `view` | `QQuickView` 加载一个 QML 文件 | 引擎是 QQuickView 私有的, 随页面一起销毁 |
-| `engine` | 常驻 `QQmlEngine` + `QQmlComponent` + `QQuickWindow` | 引擎常驻, 只有页面被销毁 —— 最接近真实 App |
-| `component` | `QQmlComponent` 直接实例化 `QQuickItem`, 不建窗口 | 只有 QML 对象树, 没有场景图 |
+| `engine` | 常驻 `QQmlEngine` + `QQmlComponent` + `QQuickWindow` | 引擎由**场景级**创建一次并被所有页面复用, 测完才销毁 —— 最接近真实 App |
+| `component` | `QQmlComponent` 直接实例化 `QQuickItem`, 不建窗口 | 同样是场景级常驻引擎; 只有 QML 对象树, 没有场景图 |
+
+> **为什么引擎必须由场景级持有**: 每个 `QQmlEngine` 实例都会持有一份 QML 模块的类型缓存
+> (本机实测约 20~30 MB 提交量)。如果每建一页就 `new` 一个引擎而从不销毁, 进程提交量会
+> 随页面数线性增长 —— 那是**测试脚手架自己漏的引擎**, 不是被测页面的泄漏。
+> 把引擎提到场景级之后, "创建页面的成本" 里不再混入引擎的固定成本, 进程级增量才能真实反映泄漏。
 
 ## 4. 释放手段矩阵
 
@@ -72,13 +78,25 @@ Windows 上"内存占用"至少指四件不同的事, 混在一起看会得出�
 
 ```powershell
 # 编译 (VS2026 + CMake)
-powershell -ExecutionPolicy Bypass -File scripts`build.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
 # 跑整套矩阵并生成报告
-powershell -ExecutionPolicy Bypass -File scripts`run_matrix.ps1
+powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1
 
 # 单独测自己的 QML 页面
-.`build`bin`qml_memory_test.exe --qml D:`path`to`YourPage.qml --kind view --json out.json
+.\build\bin\qml_memory_test.exe --qml D:\path\to\YourPage.qml --kind view --json out.json
 ```
 
 原始数据 (JSON) 存在 `results/`, 汇总报告在 [qml-memory-report.md](qml-memory-report.md)。
+
+## 7. 进程级泄漏判定
+
+整轮测试跑完后, 程序会先销毁所有页面**和常驻 QML 引擎**, 再采一次进程末状态。
+把进程末状态减去进程初状态:
+
+- 差值很小 (本机在 ±2 MB 量级) → 没有累积泄漏;
+- 差值随页面数线性增长 → 有泄漏, 再用 `topGrowingRegions` / `countDisappearedRegions`
+  定位到具体内存区域 (堆 / 镜像 / 映射文件)。
+
+注意: `view` 场景每次都会新建并销毁一个 `QQuickView` (含它私有的引擎),
+所以它的进程级增量天然比 `engine` 场景大; 这属于正常现象, 不是泄漏。

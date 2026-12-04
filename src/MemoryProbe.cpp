@@ -62,7 +62,6 @@ Snapshot Probe::take(const QString &label, bool trimWorkingSet)
                              sizeof(pmc))) {
         s.workingSet = pmc.WorkingSetSize;
         s.peakWorkingSet = pmc.PeakWorkingSetSize;
-        s.privateWorkingSet = pmc.PrivateWorkingSet;
         s.privateUsage = pmc.PrivateUsage;
         s.pagefileUsage = pmc.PagefileUsage;
     }
@@ -122,7 +121,6 @@ Snapshot Probe::take(const QString &label, bool trimWorkingSet)
                                  reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&p2),
                                  sizeof(p2))) {
             s.workingSetTrimmed = p2.WorkingSetSize;
-            s.privateWorkingSet = p2.PrivateWorkingSet;
         }
     }
     return s;
@@ -131,12 +129,10 @@ Snapshot Probe::take(const QString &label, bool trimWorkingSet)
 Delta Probe::diff(const Snapshot &before, const Snapshot &after)
 {
     Delta d;
-    d.workingSet = static_cast<qint64>(after.workingSetTrimmed)
-                 - static_cast<qint64>(before.workingSetTrimmed);
-    d.workingSetRaw = static_cast<qint64>(after.workingSet)
-                    - static_cast<qint64>(before.workingSet);
-    d.privateWorkingSet = static_cast<qint64>(after.privateWorkingSet)
-                        - static_cast<qint64>(before.privateWorkingSet);
+    d.workingSet = static_cast<qint64>(after.workingSet)
+                 - static_cast<qint64>(before.workingSet);
+    d.workingSetTrimmed = static_cast<qint64>(after.workingSetTrimmed)
+                        - static_cast<qint64>(before.workingSetTrimmed);
     d.privateUsage = static_cast<qint64>(after.privateUsage)
                    - static_cast<qint64>(before.privateUsage);
     d.virtualTotal = static_cast<qint64>(after.virtualTotal)

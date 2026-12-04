@@ -16,7 +16,7 @@ namespace mem {
 
 struct RegionInfo
 {
-    quintptr_t base = 0;
+    quintptr base = 0;
     quint64 size = 0;
     quint32 state = 0;    // MEM_COMMIT / MEM_RESERVE / MEM_FREE
     uint32_t type = 0;    // MEM_PRIVATE / MEM_IMAGE / MEM_MAPPED
@@ -33,7 +33,6 @@ struct Snapshot
     quint64 workingSet = 0;            // 原始工作集
     quint64 workingSetTrimmed = 0;     // EmptyWorkingSet 之后的真实驻留
     quint64 peakWorkingSet = 0;
-    quint64 privateWorkingSet = 0;
 
     // ---- 提交量 ----
     quint64 privateUsage = 0;   // 私有提交 (Task Manager "提交大小")
@@ -58,9 +57,9 @@ struct Snapshot
 
 struct Delta
 {
-    qint64 workingSet = 0;          // 以裁剪后的工作集为准
-    qint64 workingSetRaw = 0;
-    qint64 privateWorkingSet = 0;
+    qint64 workingSet = 0;          // 工作集增量 (未裁剪, 与任务管理器一致)
+    qint64 workingSetTrimmed = 0;    // 裁剪后的工作集增量
+    qint64 workingSetReclaimable = 0;// 还能被 OS 换出的部分
     qint64 privateUsage = 0;
     qint64 virtualTotal = 0;
     qint64 commitTotal = 0;
@@ -77,7 +76,7 @@ class Probe
 public:
     // 取一次内存快照。trimWorkingSet = true 时, 先调用 EmptyWorkingSet 强制把
     // 冷页换出, 再重新采样, 得到"真实占用"的数字。
-    static Snapshot take(const QString &label, bool trimWorkingSet = true);
+    static Snapshot take(const QString &label, bool trimWorkingSet = false);
 
     // 后 - 前
     static Delta diff(const Snapshot &before, const Snapshot &after);

@@ -51,6 +51,10 @@ Makefile
 install_manifest.txt
 compile_commands.json
 
+# Python 缓存
+__pycache__/
+*.pyc
+
 # Temporary files
 *.tmp
 *.log
