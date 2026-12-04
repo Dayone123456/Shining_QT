@@ -152,9 +152,6 @@ int main(int argc, char *argv[])
     opts.settleMs = qMax(0, parser.value(optSettle).toInt());
 
     scenario::RunReport rep;
-    rep.platform = parser.value(optPlatform);
-    rep.rhiBackend = parser.value(optRhi);
-    rep.renderLoop = parser.value(optLoop);
 
     QTextStream out(stdout);
     out << "=== QML 页面内存测试 ===" << Qt::endl;
@@ -166,6 +163,10 @@ int main(int argc, char *argv[])
 
     g_phase = QStringLiteral("measure");
     rep = scenario::run(opts);
+    // run() 会返回一个新的报告对象, 平台信息要在之后补上
+    rep.platform = parser.value(optPlatform);
+    rep.rhiBackend = parser.value(optRhi);
+    rep.renderLoop = parser.value(optLoop);
 
     g_phase = QStringLiteral("report");
     const QString jsonPath = parser.value(optJson);

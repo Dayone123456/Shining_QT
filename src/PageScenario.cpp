@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlError>
 #include <QQuickItem>
 #include <QQuickView>
 #include <QQuickWindow>
@@ -125,7 +126,7 @@ bool waitForFirstFrame(QQuickWindow *window, int timeoutMs = 5000)
     QMetaObject::Connection conn = QObject::connect(
         window, &QQuickWindow::frameSwapped, window, [&gotFrame]() { gotFrame = true; },
         Qt::QueuedConnection);
-    window->requestUpdate();
+    window->update();
     QElapsedTimer timer;
     timer.start();
     while (!gotFrame && timer.elapsed() < timeoutMs) {
@@ -166,8 +167,12 @@ public:
                 *afterCtor = mem::Probe::take(QStringLiteral("afterCtor"));
             m_view->setSource(m_url);
             if (m_view->status() == QQuickView::Error) {
-                if (error)
-                    *error = QStringLiteral("QML 加载失败: %1").arg(m_view->errors().first().toString());
+                if (error) {
+                    const QList<QQmlError> errs = m_view->errors();
+                    *error = errs.isEmpty()
+                        ? QStringLiteral("QML 加载失败 (无详细错误)")
+                        : QStringLiteral("QML 加载失败: %1").arg(errs.first().toString());
+                }
                 return false;
             }
             m_window = m_view;
@@ -190,11 +195,13 @@ public:
                     *error = QStringLiteral("QML 组件实例化失败");
                 return false;
             }
-            // 把页面对象挂到窗口上, 引擎保持常驻
+            // 把页面对象挂到窗口上, 引擎保持常驻。
+            // 注意: Qt6 的 QQuickWindow 没有 setContent(), 只能通过 contentItem() 挂载。
             QQuickItem *item = qobject_cast<QQuickItem *>(m_object.data());
             if (item) {
                 m_window = new QQuickWindow();
-                m_window->setContent(item, m_url);
+                item->setParentItem(m_window->contentItem());
+                item->setParent(m_window->contentItem()); // 窗口负责页面对象的生命周期
             }
             break;
         }
