@@ -14,6 +14,8 @@ struct Options
     QString    reportDir;          ///< 报告输出目录, 空表示不写文件
     QString    platform = QStringLiteral("offscreen"); ///< Qt 平台插件
     bool       gui = false;        ///< 是否真的显示窗口并进入事件循环
+    int        guiSeconds = 0;     ///< GUI 模式自动关闭秒数, 0 表示等用户手动关
+    bool       guiAuto = false;      ///< GUI 模式自动演示脚本 (加载/违规卸载/卸载)
     bool       verbose = false;
     bool       listOnly = false;
 };

@@ -1,3 +1,4 @@
+#include "gui_window.h"
 #include "options.h"
 #include "scenarios.h"
 #include "test_report.h"
@@ -5,15 +6,18 @@
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QTimer>
 
 #include <windows.h>
 #include <cstdio>
 
 namespace {
 
-/// 必须在 QApplication 构造之前生效: 从命令行里先把 -platform 抠出来
+/// 必须在 QApplication 构造之前生效: 从命令行里先把 -platform 抠出来。
+/// 带了 --gui 却没有显式指定平台时, 默认用 windows (要给人看真窗口)。
 void applyPlatformFromArgs(int argc, char** argv)
 {
+    bool wantGui = false;
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
         if (arg == QStringLiteral("-platform") && i + 1 < argc) {
@@ -24,6 +28,12 @@ void applyPlatformFromArgs(int argc, char** argv)
             qputenv("QT_QPA_PLATFORM", arg.mid(QStringLiteral("-platform=").size()).toUtf8());
             return;
         }
+        if (arg == QStringLiteral("--gui") || arg == QStringLiteral("-gui")) {
+            wantGui = true;
+        }
+    }
+    if (wantGui) {
+        qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("windows"));
     }
 }
 
@@ -51,6 +61,30 @@ int main(int argc, char** argv)
             std::printf("  - %s\n", s.toUtf8().constData());
         }
         return 0;
+    }
+
+    // ---- GUI 交互演示模式 ----
+    if (options.gui) {
+        uitest::HostWindow window(options.pluginDir);
+        window.show();
+        window.loadPlugins();   // 自动加载, 一打开就能看到两个插件的界面
+
+        if (options.guiAuto) {
+            // 自动演示脚本: 让"违规卸载被拒"和"真正卸载"两个状态都能被看到
+            QTimer::singleShot(2500, &app, [&window] { window.tryUnsafeUnload(); });
+            QTimer::singleShot(5500, &app, [&window] { window.unloadPlugins(); });
+            QTimer::singleShot(8500, &app, [&window] { window.loadPlugins(); });
+            QTimer::singleShot(11500, &app, [&window] { window.unloadPlugins(); });
+        }
+        if (options.guiSeconds > 0) {
+            QTimer::singleShot(options.guiSeconds * 1000, &app, [&window] {
+                window.close();
+            });
+        }
+        std::printf("GUI 演示已启动 (平台=%s, %d 秒后自动关闭)\n",
+                    qgetenv("QT_QPA_PLATFORM").constData(), options.guiSeconds);
+        std::fflush(stdout);
+        return app.exec();
     }
 
     QStringList scenarios = options.scenarios;

@@ -1,7 +1,7 @@
 {
     "allPassed": true,
     "failedChecks": 0,
-    "generatedAt": "2026-12-04T16:39:55",
+    "generatedAt": "2026-12-04T16:47:02",
     "scenarioCount": 8,
     "scenarios": [
         {
@@ -81,7 +81,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 6,
+            "durationMs": 4,
             "name": "guard_refuses_unsafe_unload",
             "passed": true,
             "summary": "守卫把'顺序错了必崩'变成了'顺序错了直接拒绝并给出原因', 这是保证最终效果的第一道闸门",
@@ -100,12 +100,12 @@
                     "passed": true
                 },
                 {
-                    "detail": "变化 36 KB",
+                    "detail": "变化 0 KB",
                     "name": "私有内存增长在阈值内 (< 16 MB)",
                     "passed": true
                 }
             ],
-            "durationMs": 115820,
+            "durationMs": 1275,
             "name": "repeat_cycle_no_leak",
             "passed": true,
             "summary": "重复 20 轮后模块全部消失、活对象数为 0, 私有内存没有持续增长",
@@ -114,32 +114,32 @@
         {
             "checks": [
                 {
-                    "detail": "host=0x7ffd73210000 plugin=0x7ffd73210000",
+                    "detail": "host=0x7ffd2c8e0000 plugin=0x7ffd2c8e0000",
                     "name": "插件 A 与宿主共用同一个 Qt6Core",
                     "passed": true
                 },
                 {
-                    "detail": "host=0x7ffd72bd0000 plugin=0x7ffd72bd0000",
+                    "detail": "host=0x7ffd717b0000 plugin=0x7ffd717b0000",
                     "name": "插件 A 与宿主共用同一个 Qt6Widgets",
                     "passed": true
                 },
                 {
-                    "detail": "host=0x7ffd73210000 plugin=0x7ffd73210000",
+                    "detail": "host=0x7ffd2c8e0000 plugin=0x7ffd2c8e0000",
                     "name": "插件 B 与宿主共用同一个 Qt6Core",
                     "passed": true
                 },
                 {
-                    "detail": "host=0x7ffd72bd0000 plugin=0x7ffd72bd0000",
+                    "detail": "host=0x7ffd717b0000 plugin=0x7ffd717b0000",
                     "name": "插件 B 与宿主共用同一个 Qt6Widgets",
                     "passed": true
                 },
                 {
-                    "detail": "Qt6Widgets=0x7ffd72bd0000",
+                    "detail": "Qt6Widgets=0x7ffd717b0000",
                     "name": "卸载插件后宿主自己的 Qt 依然在",
                     "passed": true
                 }
             ],
-            "durationMs": 5,
+            "durationMs": 1,
             "name": "single_qt_instance",
             "passed": true,
             "summary": "两个插件都必须是链接宿主同一份 Qt6Core/Qt6Widgets; 如果插件目录里自带一份 Qt, 就会出现两套 QObject 元对象系统, 跨模块的信号槽与类型转换会直接失效甚至崩溃",
@@ -168,7 +168,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 192,
+            "durationMs": 186,
             "name": "thread_cleanup_before_unload",
             "passed": true,
             "summary": "线程代码段在 DLL 里, 线程没停就 FreeLibrary 等于把下一条指令扔进已释放内存",
@@ -197,7 +197,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 617,
+            "durationMs": 605,
             "name": "cross_module_signal",
             "passed": true,
             "summary": "信号连接由发送方 (插件 UI) 的生命周期兜底: UI 销毁时连接自动断开, 所以卸载顺序里 '先销毁 UI, 后卸载 DLL' 同样是硬约束",
@@ -216,7 +216,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 37,
+            "durationMs": 5,
             "name": "double_unload_safe",
             "passed": true,
             "summary": "卸载失败必须返回原因而不是崩溃, 这样宿主才能把错误上报出来",
@@ -235,7 +235,7 @@
                     "passed": true
                 }
             ],
-            "durationMs": 391,
+            "durationMs": 126,
             "name": "bad_order_demo_crashes",
             "passed": true,
             "summary": "对照实验确认: 卸载顺序错了, delete 插件 UI 会跳进已经卸载的 DLL 代码段 (0xC0000005)。所以宿主端的卸载守卫是必需的, 不是防御性冗余",

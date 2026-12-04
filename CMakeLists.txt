@@ -31,6 +31,8 @@ qt_add_executable(dll_test_host
     src/host/main.cpp
     src/host/options.h
     src/host/options.cpp
+    src/host/gui_window.h
+    src/host/gui_window.cpp
     src/host/module_probe.h
     src/host/module_probe.cpp
     src/host/plugin_loader.h

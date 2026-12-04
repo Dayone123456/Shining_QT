@@ -36,6 +36,12 @@ bool parseOptions(const QStringList& args, Options& out, QString& error)
     const QCommandLineOption optVerbose(
         {QStringLiteral("v"), QStringLiteral("verbose")},
         QStringLiteral("输出更多细节"));
+    const QCommandLineOption optGuiSeconds(
+        QStringLiteral("gui-seconds"),
+        QStringLiteral("GUI 模式自动关闭秒数 (0 = 等手动关闭)"), QStringLiteral("sec"));
+    const QCommandLineOption optGuiAuto(
+        QStringLiteral("gui-auto"),
+        QStringLiteral("GUI 模式自动演示: 加载 -> 违规卸载 -> 真正卸载 -> 再加载"));
     const QCommandLineOption optList(
         {QStringLiteral("l"), QStringLiteral("list")},
         QStringLiteral("列出所有可用场景后退出"));
@@ -46,6 +52,8 @@ bool parseOptions(const QStringList& args, Options& out, QString& error)
     parser.addOption(optReportDir);
     parser.addOption(optPlatform);
     parser.addOption(optGui);
+    parser.addOption(optGuiSeconds);
+    parser.addOption(optGuiAuto);
     parser.addOption(optVerbose);
     parser.addOption(optList);
 
@@ -60,6 +68,8 @@ bool parseOptions(const QStringList& args, Options& out, QString& error)
     out.reportDir   = parser.value(optReportDir);
     out.platform    = parser.isSet(optPlatform) ? parser.value(optPlatform) : QStringLiteral("offscreen");
     out.gui         = parser.isSet(optGui);
+    out.guiSeconds  = parser.isSet(optGuiSeconds) ? parser.value(optGuiSeconds).toInt() : 0;
+    out.guiAuto     = parser.isSet(optGuiAuto);
     out.verbose     = parser.isSet(optVerbose);
     out.listOnly    = parser.isSet(optList);
 
