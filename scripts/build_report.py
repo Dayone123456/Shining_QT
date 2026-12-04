@@ -212,6 +212,89 @@ def pick(runs, kind, rhi=None):
     return None
 
 
+def section_commit_reclaim(runs):
+    """提交量 (Commit) 能不能回收 / 怎么回收。"""
+    out = []
+    out.append("### 6.4 提交量能不能回收, 怎么回收")
+    out.append("")
+    out.append("**能, 而且是自动回收的。** 页面析构时 Qt 真正把内存 `free` 掉了, "
+               "`PrivateUsage` 会立刻回落 —— 这和工作集不一样, 工作集只是被 OS 缓存着。")
+    out.append("")
+    out.append("| 运行配置 | 页面申请的提交量 | 释放后残留 (最小 ~ 最大) | 回收率 | 每次释放消失的虚拟内存区域数 |")
+    out.append("| --- | --- | --- | --- | --- |")
+    for run in runs:
+        s = first_supported(run)
+        if not s:
+            continue
+        d = s["deltas"]
+        req = d["createCost"]["privateUsage"]
+        residuals = [x["deltas"]["residual"]["privateUsage"]
+                     for x in run.get("strategies", []) if x.get("supported")]
+        if not residuals:
+            continue
+        lo, hi = min(residuals), max(residuals)
+        rate = (req - hi) / float(req) * 100.0 if req else 0.0
+        gone = [x.get("vanishedRegions", 0) for x in run.get("strategies", []) if x.get("supported")]
+        out.append("| %s | %s | %s ~ %s | %.0f%% | %d ~ %d |" % (
+            run_title(run),
+            fmt_mb(req),
+            fmt_mb(lo), fmt_mb(hi),
+            rate,
+            min(gone), max(gone)))
+    out.append("")
+    out.append("> 残留出现**负数**表示释放后甚至低于基线 (基线本身在随时间漂移), 回收率超过 100% 属正常。"
+               "`component` 场景申请量只有 1.2 MB, ±0.5 MB 的残留属于基线漂移噪声, "
+               "其百分比不具可比性 —— **绝对值才是关键**。")
+    out.append("")
+    out.append("三条支撑证据:")
+    out.append("")
+    out.append("1. **每次释放都有一批虚拟内存区域整体消失** (软件渲染 26~36 个, D3D11 218~221 个), "
+               "说明这些提交是真的被 `VirtualFree` 掉了, 不是换个地方藏着。")
+    out.append("2. **裁剪工作集对提交量毫无影响**: 释放后再调用 `EmptyWorkingSet`, "
+               "提交量变化始终在 ±0.25 MB 以内 (纯测量噪声)。"
+               "想降提交量只能靠**真正释放内存**, 裁剪工作集只影响物理驻留。")
+    out.append("3. **循环测试里残留不累积**: 18 轮创建/销毁后, 各释放手段的提交量残留始终在 ±2 MB 内振荡, "
+               "没有随轮次增长 —— 没有泄漏。")
+    out.append("")
+    out.append("#### 怎么回收")
+    out.append("")
+    out.append("**第 1 步(必须): 让页面对象真正析构。** 提交量只有在内存被 free 时才回落:")
+    out.append("")
+    out.append("```cpp")
+    out.append("// 独立页面: 让 QQuickView 连同它私有的 QML 引擎一起销毁")
+    out.append("view->deleteLater();")
+    out.append("// 关键: 必须冲刷 DeferredDelete, 否则对象还挂在事件队列里没析构")
+    out.append("QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);")
+    out.append("")
+    out.append("// 常驻引擎架构: 页面对象销毁后, 引擎保持存活")
+    out.append("delete pageObject;   // 或 pageObject->deleteLater()")
+    out.append("engine->collectGarbage();        // 清 JS 堆 (本场景收益有限, 防止长期增长)")
+    out.append("engine->trimComponentCache();    // 清编译好的 QML 组件缓存")
+    out.append("```")
+    out.append("")
+    out.append("**第 2 步(按需): 窗口要留着但内容要放掉时**, 先归还渲染资源:")
+    out.append("")
+    out.append("```cpp")
+    out.append("window->releaseResources();   // 释放场景图/GPU 侧资源, 不销毁窗口")
+    out.append("```")
+    out.append("")
+    out.append("**第 3 步(可选): 想让物理内存立刻还给系统** —— 但这只动工作集, 不动提交量:")
+    out.append("")
+    out.append("```cpp")
+    out.append("EmptyWorkingSet(GetCurrentProcess());")
+    out.append("// 等价写法: SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);")
+    out.append("```")
+    out.append("")
+    out.append("#### 两个容易误判的点")
+    out.append("")
+    out.append("- **D3D11 下第一次建窗口会残留约 13 MB 提交量**, 但那不是泄漏: "
+               "它是显卡运行时的一次性初始化成本, 后续轮次该手段的残留就回到 ±2 MB 内了。")
+    out.append("- **常驻引擎架构下, 基线里那笔提交量是引擎的固定成本** (约 +17 MB 提交量 / "
+               "+8 MB 工作集), 它本来就该一直在; 页面释放后引擎不动, 属于设计如此。")
+    out.append("")
+    return out
+
+
 def section_conclusion(runs):
     out = []
     out.append("## 6. 结论与建议")
@@ -330,7 +413,9 @@ def section_conclusion(runs):
     out.append("")
 
     # ---------------- 6.4 哪些释放手段有效 ----------------
-    out.append("### 6.4 哪些释放手段有效")
+    out.extend(section_commit_reclaim(runs))
+
+    out.append("### 6.5 哪些释放手段有效")
     out.append("")
     out.append("| 手段 | 效果 |")
     out.append("| --- | --- |")
@@ -346,7 +431,7 @@ def section_conclusion(runs):
     out.append("")
 
     # ---------------- 6.5 实践建议 ----------------
-    out.append("### 6.5 实践建议")
+    out.append("### 6.6 实践建议")
     out.append("")
     out.append("1. **页面关闭时直接 `delete` (或 `deleteLater`) 即可**, "
                "不需要额外调用 `releaseResources()`。")
