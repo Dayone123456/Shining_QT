@@ -58,6 +58,19 @@ $env:QT_QPA_PLATFORM = "offscreen"
 .\build\bin\dll_test_host.exe --list          # 列出所有场景
 ```
 
+## 产物位置
+
+```
+build\bin\dll_test_host.exe            测试宿主 (主程序)
+build\bin\bad_order_demo.exe          错误卸载顺序对照实验 (预期崩溃)
+build\bin\plugins\ui_plugin_a.dll    UI 插件 A
+build\bin\plugins\ui_plugin_b.dll    UI 插件 B
+build\bin\*.dll                       MSVC 运行库 (由 build.ps1 从 VS redist 复制)
+```
+
+`build\` 目录被仓库所有分支共用, 切分支时可能残留上一轮的可执行文件;
+执行 `build.ps1 -Fresh` 可以全新配置重编, 残留的孤儿产物需自行清理。
+
 ## 测试覆盖
 
 | 场景 | 验证什么 |
