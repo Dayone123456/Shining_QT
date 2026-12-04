@@ -2,13 +2,13 @@
 
 | 项 | 值 |
 | --- | --- |
-| 生成时间 | 2026-12-04T14:10:48 |
+| 生成时间 | 2026-12-04T14:40:14 |
 | 平台插件 (QT_QPA_PLATFORM) | windows |
 | 渲染后端 (QSG_RHI_BACKEND) | d3d11 |
 | 渲染循环 (QSG_RENDER_LOOP) | threaded |
 | 页面模型 | 常驻引擎 + QQmlComponent 页面 |
 | QML 文件 | `qrc:/qml/MemoryTestItem.qml` |
-| 本轮耗时 | 18926 ms |
+| 本轮耗时 | 19535 ms |
 
 ## 1. 创建一个 QML 页面的内存成本
 
@@ -16,11 +16,11 @@
 
 | 阶段 | 虚拟内存 | 提交量 | 工作集(裁剪后) |
 | --- | --- | --- | --- |
-| 基线 | 4.38 GB | 65.50 MB | 0 B |
-| 容器构造 (常驻引擎 + QQmlComponent 页面) | +0 B | +0 B | +1.46 MB |
-| QML 解析 + 对象树 | +16.0 KB | +820.0 KB | +5.73 MB |
-| 首帧渲染 (场景图) | +1.00 MB | +15.02 MB | +51.01 MB |
-| **合计 (页面创建成本)** | **+1.02 MB** | **+15.82 MB** | **+58.20 MB** |
+| 基线 | 4.38 GB | 65.58 MB | 0 B |
+| 容器构造 (常驻引擎 + QQmlComponent 页面) | +0 B | +60.0 KB | +1.45 MB |
+| QML 解析 + 对象树 | +16.0 KB | +880.0 KB | +5.71 MB |
+| 首帧渲染 (场景图) | +1.00 MB | +2.39 MB | +48.71 MB |
+| **合计 (页面创建成本)** | **+1.02 MB** | **+3.30 MB** | **+55.88 MB** |
 
 ## 2. 释放手段对比矩阵
 
@@ -28,12 +28,12 @@
 
 | 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 还能换出 | 线程变化 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 立即 delete | +12.0 KB | +1.61 MB | +1.17 MB | +1.01 MB | +14.21 MB | +57.03 MB | -0 B | 0 |
-| deleteLater + DeferredDelete | +12.0 KB | +1.79 MB | +1.29 MB | +8.0 KB | +108.0 KB | +52.93 MB | -0 B | 0 |
-| releaseResources + delete | +28.0 KB | +2.35 MB | +1.23 MB | -0 B | +1000.0 KB | +53.49 MB | -0 B | 0 |
-| releaseResources + deleteLater | +12.0 KB | +1.19 MB | +1.05 MB | +0 B | +5.97 MB | +55.70 MB | -0 B | 0 |
-| DeferredDelete + JS GC + 清组件缓存 | +28.0 KB | +2.75 MB | +444.0 KB | -0 B | +12.01 MB | +57.12 MB | -0 B | 0 |
-| DeferredDelete + JS GC + 清缓存 + 工作集裁剪 | +16.0 KB | +1.48 MB | +54.25 MB | -0 B | +952.0 KB | +184.0 KB | -0 B | 0 |
+| 立即 delete | +12.0 KB | +1.50 MB | +1.16 MB | +1.01 MB | +1.80 MB | +54.71 MB | -0 B | 0 |
+| deleteLater + DeferredDelete | +12.0 KB | +1.41 MB | +888.0 KB | +8.0 KB | +444.0 KB | +54.41 MB | -0 B | 0 |
+| releaseResources + delete | +28.0 KB | +2.42 MB | +1.59 MB | -0 B | +1.12 MB | +56.05 MB | -0 B | 0 |
+| releaseResources + deleteLater | +12.0 KB | +1.78 MB | +1.07 MB | +0 B | +2.68 MB | +56.36 MB | -0 B | 0 |
+| DeferredDelete + JS GC + 清组件缓存 | +28.0 KB | +1.16 MB | +24.0 KB | -0 B | +1.02 MB | +57.95 MB | -0 B | 0 |
+| DeferredDelete + JS GC + 清缓存 + 工作集裁剪 | +16.0 KB | +872.0 KB | +57.63 MB | -0 B | +13.41 MB | +184.0 KB | -0 B | 0 |
 
 ### 各手段说明
 
@@ -48,31 +48,31 @@
 
 | 释放手段 | 轮次 | 创建成本(工作集) | 释放后残留(工作集) | 残留(提交量) |
 | --- | --- | --- | --- | --- |
-| delete_immediate | 0 | +64.31 MB | +63.56 MB | +708.0 KB |
-| delete_immediate | 1 | +57.78 MB | +56.88 MB | +12.29 MB |
-| delete_immediate | 2 | +68.56 MB | +67.58 MB | +0 B |
-| delete_later_deferred | 0 | +63.16 MB | +62.06 MB | -0 B |
-| delete_later_deferred | 1 | +56.66 MB | +55.86 MB | -0 B |
-| delete_later_deferred | 2 | +53.39 MB | +112.56 MB | -0 B |
-| release_resources_then_delete | 0 | +55.32 MB | +54.43 MB | -0 B |
-| release_resources_then_delete | 1 | +59.88 MB | +58.92 MB | +10.32 MB |
-| release_resources_then_delete | 2 | +66.94 MB | +65.56 MB | +11.27 MB |
-| release_resources_deferred | 0 | +71.10 MB | +70.23 MB | +12.11 MB |
-| release_resources_deferred | 1 | +62.18 MB | +61.98 MB | -0 B |
-| release_resources_deferred | 2 | +55.40 MB | +55.04 MB | -0 B |
-| deferred_with_gc | 0 | +62.42 MB | +63.46 MB | +10.51 MB |
-| deferred_with_gc | 1 | +68.86 MB | +69.06 MB | -0 B |
-| deferred_with_gc | 2 | +60.79 MB | +60.51 MB | -0 B |
-| deferred_with_gc_and_trim | 0 | +62.08 MB | +196.0 KB | -0 B |
-| deferred_with_gc_and_trim | 1 | +63.72 MB | +188.0 KB | +4.80 MB |
-| deferred_with_gc_and_trim | 2 | +60.53 MB | +200.0 KB | -0 B |
+| delete_immediate | 0 | +59.59 MB | +58.27 MB | -0 B |
+| delete_immediate | 1 | +64.04 MB | +63.35 MB | +1.64 MB |
+| delete_immediate | 2 | +62.13 MB | +60.80 MB | -0 B |
+| delete_later_deferred | 0 | +62.49 MB | +61.60 MB | +716.0 KB |
+| delete_later_deferred | 1 | +58.45 MB | +57.57 MB | -0 B |
+| delete_later_deferred | 2 | +56.77 MB | +55.86 MB | +300.0 KB |
+| release_resources_then_delete | 0 | +58.64 MB | +58.45 MB | +10.63 MB |
+| release_resources_then_delete | 1 | +65.35 MB | +64.49 MB | -0 B |
+| release_resources_then_delete | 2 | +63.88 MB | +63.15 MB | +576.0 KB |
+| release_resources_deferred | 0 | +61.48 MB | +60.60 MB | -0 B |
+| release_resources_deferred | 1 | +60.55 MB | +59.64 MB | -0 B |
+| release_resources_deferred | 2 | +61.30 MB | +60.98 MB | +1.21 MB |
+| deferred_with_gc | 0 | +60.66 MB | +60.77 MB | +812.0 KB |
+| deferred_with_gc | 1 | +67.48 MB | +67.00 MB | +96.0 KB |
+| deferred_with_gc | 2 | +61.71 MB | +61.99 MB | +964.0 KB |
+| deferred_with_gc_and_trim | 0 | +58.39 MB | +196.0 KB | -0 B |
+| deferred_with_gc_and_trim | 1 | +57.61 MB | +196.0 KB | +11.94 MB |
+| deferred_with_gc_and_trim | 2 | +64.48 MB | +196.0 KB | +11.65 MB |
 
 ## 4. 进程级内存
 
 | 指标 | 进程开始 | 进程结束 | 差值 |
 | --- | --- | --- | --- |
-| 虚拟内存 | 4.18 GB | 4.43 GB | +257.34 MB |
-| 提交量 | 4.28 MB | 99.96 MB | +95.68 MB |
+| 虚拟内存 | 4.18 GB | 4.40 GB | +225.34 MB |
+| 提交量 | 4.32 MB | 105.71 MB | +101.39 MB |
 | 工作集(裁剪后) | 0 B | 0 B | +0 B |
 | 句柄数 | 280 | 303 | 23 |
 | 线程数 | 6 | 6 | 0 |
