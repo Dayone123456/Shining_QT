@@ -101,6 +101,8 @@ int main(int argc, char *argv[])
         QStringLiteral("Markdown 结果输出路径"), QStringLiteral("path"));
     const QCommandLineOption optNoProbe(QStringList() << QStringLiteral("no-probe-log"),
         QStringLiteral("关闭日志探针 (不附加内存状态)"));
+    const QCommandLineOption optShowWindow(QStringList() << QStringLiteral("show-window"),
+        QStringLiteral("让测量窗口真正显示在桌面上 (默认离屏渲染, 避免测量时窗口反复闪烁)"));
 
     parser.addOption(optPlatform);
     parser.addOption(optRhi);
@@ -113,6 +115,7 @@ int main(int argc, char *argv[])
     parser.addOption(optJson);
     parser.addOption(optMarkdown);
     parser.addOption(optNoProbe);
+    parser.addOption(optShowWindow);
     // 注意: 必须在这里手动收集参数, 因为 QGuiApplication 还没创建,
     // 而 QCoreApplication::arguments() 在没有实例时返回空列表。
     QStringList cliArgs;
@@ -156,6 +159,8 @@ int main(int argc, char *argv[])
     opts.warmupCycles = qMax(0, parser.value(optWarmup).toInt());
     opts.measureCycles = qMax(1, parser.value(optCycles).toInt());
     opts.settleMs = qMax(0, parser.value(optSettle).toInt());
+    // 默认离屏渲染: 测量时反复创建/销毁 25 个窗口, 显示在桌面上会一直闪。
+    opts.headless = !parser.isSet(optShowWindow);
 
     scenario::RunReport rep;
 

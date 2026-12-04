@@ -73,10 +73,60 @@ def section_create_cost(runs):
     return out
 
 
+def render_path_key(run):
+    m = run.get("meta", {})
+    return "|".join([m.get("pageKind", "?"), m.get("platform", "?"),
+                      m.get("rhiBackend", "?"), m.get("renderLoop", "?")])
+
+
+def section_render_path(runs, swap_runs):
+    """离屏渲染 vs 可见窗口 (交换链) 两条渲染路径的成本对比。"""
+    out = []
+    out.append("## 2. 两种渲染路径: 离屏渲染 vs 可见窗口")
+    out.append("")
+    out.append("测同一个 QML 页面有两种渲染路径, 成本差别不小:")
+    out.append("")
+    out.append("- **离屏渲染 (默认)**: 窗口不上屏, 用 `QQuickWindow::grabWindow()` 把场景图渲染到"
+               "一张离屏纹理 (FBO)。没有交换链, 也不会在桌面上反复闪窗口, 适合自动化测量。")
+    out.append("- **可见窗口 (交换链)**: 窗口真的显示出来, 场景图渲染到交换链。"
+               "**这才是桌面应用窗口的真实成本**, 用 `scripts\run_matrix.ps1 -ShowWindow` 复现, "
+               "数据存档在 `results/swapchain/`。")
+    out.append("")
+    swap_by_key = dict((render_path_key(r), r) for r in swap_runs)
+    out.append("| 运行配置 | 离屏: 虚拟 / 提交量 / 工作集 | 可见窗口: 虚拟 / 提交量 / 工作集 | "
+               "交换链额外成本 (提交量 / 工作集) |")
+    out.append("| --- | --- | --- | --- |")
+    for run in runs:
+        s1 = first_supported(run)
+        if not s1:
+            continue
+        d1 = s1["deltas"]["createCost"]
+        other = swap_by_key.get(render_path_key(run))
+        s2 = first_supported(other) if other else None
+        if s2:
+            d2 = s2["deltas"]["createCost"]
+            out.append("| %s | %s / %s / %s | %s / %s / %s | %s / %s |" % (
+                run_title(run),
+                fmt_mb(d1["virtualTotal"]), fmt_mb(d1["privateUsage"]), fmt_mb(d1["workingSet"]),
+                fmt_mb(d2["virtualTotal"]), fmt_mb(d2["privateUsage"]), fmt_mb(d2["workingSet"]),
+                fmt_mb(d2["privateUsage"] - d1["privateUsage"]),
+                fmt_mb(d2["workingSet"] - d1["workingSet"])))
+        else:
+            out.append("| %s | %s / %s / %s | (无对照数据) | - |" % (
+                run_title(run),
+                fmt_mb(d1["virtualTotal"]), fmt_mb(d1["privateUsage"]), fmt_mb(d1["workingSet"])))
+    out.append("")
+    out.append("**两条路径下, 本报告的三个核心结论完全一致**: 提交量在页面销毁后都会归还; "
+               "工作集都不会自动归还; 只有 `EmptyWorkingSet()` 能把工作集立刻压下去。"
+               "差别只在交换链本身的固定开销上。")
+    out.append("")
+    return out
+
+
 def section_resident_engine(runs):
     """常驻 QML 引擎的固定成本 (engine / component 场景)。"""
     out = []
-    out.append("## 2. 常驻 QML 引擎的固定成本")
+    out.append("## 3. 常驻 QML 引擎的固定成本")
     out.append("")
     out.append("engine / component 两种页面模型共用同一个**常驻** QQmlEngine (模拟 "
                "QQmlApplicationEngine 常驻的应用架构)。下表是引擎加载完 QML 模块之后、"
@@ -112,7 +162,7 @@ def section_resident_engine(runs):
 
 def section_release(runs):
     out = []
-    out.append("## 3. 页面释放后, 内存到底回来没有")
+    out.append("## 4. 页面释放后, 内存到底回来没有")
     out.append("")
     out.append("- **归还** = 释放后回到基线的量 (正数表示确实还给系统了)")
     out.append("- **残留** = 释放完仍然占着的量")
@@ -145,7 +195,7 @@ def section_release(runs):
 
 def section_cycles(runs):
     out = []
-    out.append("## 4. 反复创建/销毁是否累积泄漏")
+    out.append("## 5. 反复创建/销毁是否累积泄漏")
     out.append("")
     out.append("同一进程内连续创建并释放页面, 观察每轮结束后的残留量。")
     out.append("残留基本不随轮次增长 = 没有累积泄漏。")
@@ -177,7 +227,7 @@ def section_cycles(runs):
 
 def section_process(runs):
     out = []
-    out.append("## 5. 整轮测试后的进程级变化")
+    out.append("## 6. 整轮测试后的进程级变化")
     out.append("")
     out.append("进程末状态是在**所有页面释放、并且常驻 QML 引擎也被销毁之后**采样的, "
                "所以这一列反映的是 `完整清理之后还剩多少`, 用来判断有没有真正的泄漏。")
@@ -215,7 +265,7 @@ def pick(runs, kind, rhi=None):
 def section_commit_reclaim(runs):
     """提交量 (Commit) 能不能回收 / 怎么回收。"""
     out = []
-    out.append("### 6.4 提交量能不能回收, 怎么回收")
+    out.append("### 7.4 提交量能不能回收, 怎么回收")
     out.append("")
     out.append("**能, 而且是自动回收的。** 页面析构时 Qt 真正把内存 `free` 掉了, "
                "`PrivateUsage` 会立刻回落 —— 这和工作集不一样, 工作集只是被 OS 缓存着。")
@@ -242,14 +292,31 @@ def section_commit_reclaim(runs):
             rate,
             min(gone), max(gone)))
     out.append("")
-    out.append("> 残留出现**负数**表示释放后甚至低于基线 (基线本身在随时间漂移), 回收率超过 100% 属正常。"
-               "`component` 场景申请量只有 1.2 MB, ±0.5 MB 的残留属于基线漂移噪声, "
-               "其百分比不具可比性 —— **绝对值才是关键**。")
+    comp_req = 0
+    for r in runs:
+        if r.get("meta", {}).get("pageKind") == "component":
+            st = first_supported(r)
+            if st:
+                comp_req = st["deltas"]["createCost"]["privateUsage"]
+                break
+    out.append("> 残留出现**负数**表示释放后甚至低于基线 (基线本身在随时间漂移), 回收率超过 100%% 属正常。"
+               "`component` 场景申请量只有 %s, 残留的绝对值与它同量级, 属于基线漂移噪声, "
+               "其百分比不具可比性 —— **绝对值才是关键**。" % fmt_mb(comp_req))
     out.append("")
     out.append("三条支撑证据:")
     out.append("")
-    out.append("1. **每次释放都有一批虚拟内存区域整体消失** (软件渲染 26~36 个, D3D11 218~221 个), "
-               "说明这些提交是真的被 `VirtualFree` 掉了, 不是换个地方藏着。")
+    soft_gone, gpu_gone = [], []
+    for r in runs:
+        backend = r.get("meta", {}).get("rhiBackend")
+        for s in r.get("strategies", []):
+            if s.get("supported"):
+                (gpu_gone if backend != "software" else soft_gone).append(s.get("vanishedRegions", 0))
+    gone_txt = ""
+    if soft_gone and gpu_gone:
+        gone_txt = " (软件渲染 %d~%d 个, D3D11 %d~%d 个)" % (
+            min(soft_gone), max(soft_gone), min(gpu_gone), max(gpu_gone))
+    out.append("1. **每次释放都有一批虚拟内存区域整体消失**%s, "
+               "说明这些提交是真的被 `VirtualFree` 掉了, 不是换个地方藏着。" % gone_txt)
     out.append("2. **裁剪工作集对提交量毫无影响**: 释放后再调用 `EmptyWorkingSet`, "
                "提交量变化始终在 ±0.25 MB 以内 (纯测量噪声)。"
                "想降提交量只能靠**真正释放内存**, 裁剪工作集只影响物理驻留。")
@@ -295,13 +362,13 @@ def section_commit_reclaim(runs):
     return out
 
 
-def section_conclusion(runs):
+def section_conclusion(runs, swap_runs):
     out = []
-    out.append("## 6. 结论与建议")
+    out.append("## 7. 结论与建议")
     out.append("")
 
     # ---------------- 6.1 一个页面到底要多少内存 ----------------
-    out.append("### 6.1 创建一个 QML 页面要多少内存")
+    out.append("### 7.1 创建一个 QML 页面要多少内存")
     out.append("")
     out.append("在 **纯软件渲染 (offscreen + software)** 下, 把`一个页面`拆成三层, "
                "能看清内存到底花在哪:")
@@ -332,17 +399,33 @@ def section_conclusion(runs):
     softv = pick(runs, "view", "software")
     if gpu and softv:
         d = gpu["deltas"]
-        out.append("- 换成真实 GPU (windows + d3d11) 之后, 虚拟内存会从 %s 涨到 %s, "
-                   "但多出来的部分是 **D3D11 运行时 / 显卡驱动预留的地址空间 (MEM_RESERVE)**, "
-                   "不是真的占了那么多物理内存 —— 判断真实占用要看提交量 (%s) 和工作集 (%s)。"
-                   % (fmt_mb(softv["deltas"]["createCost"]["virtualTotal"]),
-                      fmt_mb(d["createCost"]["virtualTotal"]),
-                      fmt_mb(d["createCost"]["privateUsage"]),
-                      fmt_mb(d["createCost"]["workingSet"])))
+        sd0 = softv["deltas"]
+        out.append("- **离屏渲染下, 真实 GPU 与软件渲染的虚拟内存基本一样** (%s vs %s): "
+                   "离屏路径没有交换链, D3D11 驱动预留的那一大块地址空间不会出现。"
+                   % (fmt_mb(sd0["createCost"]["virtualTotal"]),
+                      fmt_mb(d["createCost"]["virtualTotal"])))
+        sw = None
+        for r in swap_runs:
+            m = r.get("meta", {})
+            if m.get("pageKind") == "view" and m.get("rhiBackend") == "d3d11":
+                sw = first_supported(r)
+                break
+        if sw:
+            sd = sw["deltas"]
+            out.append("- **换成可见窗口 (交换链) 后**, 虚拟内存从 %s 涨到 %s, "
+                       "差额是 **D3D11 运行时 / 显卡驱动预留的地址空间 (MEM_RESERVE)**, "
+                       "不是真的占了那么多物理内存 —— 判断真实占用要看提交量 (%s) 和工作集 (%s)。"
+                       % (fmt_mb(sd0["createCost"]["virtualTotal"]),
+                          fmt_mb(sd["createCost"]["virtualTotal"]),
+                          fmt_mb(sd["createCost"]["privateUsage"]),
+                          fmt_mb(sd["createCost"]["workingSet"])))
+        out.append("- 真实 GPU 下**工作集成本明显更高** (%s vs %s), 这部分是真的物理内存。"
+                   % (fmt_mb(d["createCost"]["workingSet"]),
+                      fmt_mb(sd0["createCost"]["workingSet"])))
     out.append("")
 
     # ---------------- 6.2 常驻引擎的固定成本 ----------------
-    out.append("### 6.2 常驻 QML 引擎的固定成本")
+    out.append("### 7.2 常驻 QML 引擎的固定成本")
     out.append("")
     out.append("`QQmlApplicationEngine` 常驻的架构下, 引擎只在启动时初始化一次。"
                "这一部分内存 **与打开多少个页面无关**, 关页面也不会释放它:")
@@ -399,13 +482,25 @@ def section_conclusion(runs):
     out.append("")
 
     # ---------------- 6.3 释放后内存还回来吗 ----------------
-    out.append("### 6.3 释放后内存还回来吗")
+    out.append("### 7.3 释放后内存还回来吗")
     out.append("")
     out.append("- **虚拟内存与提交量: 会自动归还。** 页面销毁后地址空间和已提交页基本回到基线 "
-               "(残留 < 1 MB), 说明 Qt 的 QQuickView / QQmlEngine 析构路径是干净的, 没有资源泄漏。")
-    out.append("- **工作集: 不会立刻归还。** 释放后仍有约 11 MB (软件渲染) / 40 MB (D3D11) 的物理页"
+               "(软件渲染下残留 < 1 MB), 说明 Qt 的 QQuickView / QQmlEngine 析构路径是干净的, 没有资源泄漏。")
+    def max_resid_ws(rhi):
+        vals = []
+        for r in runs:
+            m = r.get("meta", {})
+            if m.get("pageKind") != "view" or m.get("rhiBackend") != rhi:
+                continue
+            for s in r.get("strategies", []):
+                if s.get("supported"):
+                    vals.append(s["deltas"]["residual"]["workingSet"])
+        return max(vals) if vals else 0
+
+    out.append("- **工作集: 不会立刻归还。** 释放后仍有约 %s (软件渲染) / %s (D3D11) 的物理页"
                "留在进程工作集里 —— 释放的是堆内存, 但 CRT/Qt 的空闲页仍被进程持有, "
-               "操作系统要等内存紧张时才会换出。")
+               "操作系统要等内存紧张时才会换出。"
+               % (fmt_mb(max_resid_ws("software")), fmt_mb(max_resid_ws("d3d11"))))
     out.append("- 因此 **任务管理器里的内存没降是正常现象, 不代表没释放**; "
                "判断有没有泄漏要看 **提交量 (Commit)** 是否回到基线。")
     out.append("- 常驻引擎架构下结论一致: 页面本身释放后残留同样是 0, "
@@ -415,7 +510,7 @@ def section_conclusion(runs):
     # ---------------- 6.4 哪些释放手段有效 ----------------
     out.extend(section_commit_reclaim(runs))
 
-    out.append("### 6.5 哪些释放手段有效")
+    out.append("### 7.5 哪些释放手段有效")
     out.append("")
     out.append("| 手段 | 效果 |")
     out.append("| --- | --- |")
@@ -431,7 +526,7 @@ def section_conclusion(runs):
     out.append("")
 
     # ---------------- 6.5 实践建议 ----------------
-    out.append("### 6.6 实践建议")
+    out.append("### 7.6 实践建议")
     out.append("")
     out.append("1. **页面关闭时直接 `delete` (或 `deleteLater`) 即可**, "
                "不需要额外调用 `releaseResources()`。")
@@ -448,7 +543,7 @@ def section_conclusion(runs):
                "反之只开一次页面, 常驻引擎的一次性固定成本反而更高。")
     out.append("")
 
-    out.append("## 7. 原始数据")
+    out.append("## 8. 原始数据")
     out.append("")
     for run in runs:
         out.append("- %s" % run.get("meta", {}).get("_file", "?"))
@@ -478,14 +573,18 @@ def build(results_dir):
     out.append("- **日志探针**: 程序接管了 Qt 消息处理器, 每条 Qt 日志都带上当时的内存快照, "
                "可把 scenegraph/RHI 日志与内存变化对齐。")
     out.append("- **页面**: qml/MemoryTestItem.qml (50 个图元 + 20 段文本 + 200 个委托项)。")
+    out.append("- **渲染路径**: 默认离屏渲染 (窗口不上屏, grabWindow 渲染到 FBO), "
+               "见第 2 节; 加 `--show-window` 则走真实交换链路径。")
     out.append("")
 
+    swap_runs = load_runs(os.path.join(results_dir, "swapchain"))
     out.extend(section_create_cost(runs))
+    out.extend(section_render_path(runs, swap_runs))
     out.extend(section_resident_engine(runs))
     out.extend(section_release(runs))
     out.extend(section_cycles(runs))
     out.extend(section_process(runs))
-    out.extend(section_conclusion(runs))
+    out.extend(section_conclusion(runs, swap_runs))
     return NL.join(out) + NL
 
 

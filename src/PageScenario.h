@@ -98,6 +98,9 @@ struct Options
     int measureCycles = 3;
     int settleMs = 200;
     bool verbose = false;
+    // 离屏渲染: 窗口不上屏, 用 grabWindow() 强制渲染一帧。
+    // 测量时每轮会新建/销毁 25 个窗口, 显示在桌面上会一直闪, 所以默认开启离屏。
+    bool headless = true;
 };
 
 RunReport run(const Options &opts);

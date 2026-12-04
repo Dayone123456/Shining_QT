@@ -10,7 +10,8 @@ param(
     [int]$Cycles = 3,
     [int]$SettleMs = 200,
     [int]$Warmup = 1,
-    [string]$QtBin = "D:\Qt\6.8.3\msvc2022_64\bin"
+    [string]$QtBin = "D:\Qt\6.8.3\msvc2022_64\bin",
+    [switch]$ShowWindow
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,6 +57,10 @@ foreach ($c in $combos) {
         '--json', $json,
         '--markdown', $md
     )
+    # 默认离屏渲染: 测量会反复创建/销毁 25 个窗口, 显示在桌面上会一直闪。
+    # 加 -ShowWindow 才走真实交换链路径 (桌面应用窗口的真实成本, 见 docs/qml-memory-report.md)。
+    if ($ShowWindow) { $appArgs += '--show-window' }
+
     & $exePath @appArgs *> $log
 
     if ($LASTEXITCODE -ne 0) {

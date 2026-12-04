@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QImage>
 #include <QJSEngine>
 #include <QPointer>
 #include <QQmlComponent>
@@ -147,11 +148,13 @@ class PageHarness
 public:
     // residentEngine: 场景级常驻引擎。engine / component 两种页面模型共用同一个引擎实例,
     // 模拟 QQmlApplicationEngine 常驻的应用架构; 传入 nullptr 时夹具会自己建一个并负责销毁。
-    PageHarness(PageKind kind, const QUrl &url, QQmlEngine *residentEngine = nullptr)
+    PageHarness(PageKind kind, const QUrl &url, QQmlEngine *residentEngine = nullptr,
+                 bool headless = true)
         : m_kind(kind)
         , m_url(url)
         , m_engine(residentEngine)
         , m_ownsEngine(residentEngine == nullptr)
+        , m_headless(headless)
     {
     }
 
@@ -242,6 +245,13 @@ public:
         if (!m_window)
             return false;
         m_window->resize(800, 600);
+        if (m_headless) {
+            // 离屏渲染: 不 show() 窗口, 用 grabWindow() 强制渲染一帧。
+            // 窗口从不上屏, 测量时不会在桌面上反复闪;
+            // 场景图、纹理、shader 的成本照样产生 (这正是要测的部分)。
+            const QImage shot = m_window->grabWindow();
+            return !shot.isNull();
+        }
         m_window->show();
         return waitForFirstFrame(m_window);
     }
@@ -344,6 +354,7 @@ private:
     QQuickWindow *m_window = nullptr;
     QQmlEngine *m_engine = nullptr;
     bool m_ownsEngine = false;
+    bool m_headless = true;
     QQmlComponent *m_component = nullptr;
     QPointer<QObject> m_object;
 };
@@ -372,7 +383,7 @@ RunReport run(const Options &opts)
 
     // ---- 预热: 把一次性开销 (着色器编译、RHI 初始化等) 提前消化掉 ----
     for (int i = 0; i < opts.warmupCycles; ++i) {
-        PageHarness h(opts.kind, opts.pageUrl, residentEngine);
+        PageHarness h(opts.kind, opts.pageUrl, residentEngine, opts.headless);
         QString err;
         if (!h.create(nullptr, nullptr, &err)) {
             rep.qmlWarnings << QStringLiteral("预热失败: %1").arg(err);
@@ -402,7 +413,7 @@ RunReport run(const Options &opts)
         settle(50);
         r.base = mem::Probe::take(QStringLiteral("base"));
 
-        PageHarness h(opts.kind, opts.pageUrl, residentEngine);
+        PageHarness h(opts.kind, opts.pageUrl, residentEngine, opts.headless);
         QString err;
         if (!h.create(&r.afterCtor, &r.afterCreate, &err)) {
             r.supported = false;
@@ -461,7 +472,7 @@ RunReport run(const Options &opts)
             settle(50);
             c.base = mem::Probe::take(QStringLiteral("cycle-base"));
             {
-                PageHarness h(opts.kind, opts.pageUrl, residentEngine);
+                PageHarness h(opts.kind, opts.pageUrl, residentEngine, opts.headless);
                 QString err;
                 if (!h.create(nullptr, nullptr, &err)) {
                     rep.qmlWarnings << QStringLiteral("循环测试失败: %1").arg(err);
