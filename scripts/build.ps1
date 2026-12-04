@@ -1,4 +1,4 @@
-# 用 VS2026 (MSVC v14.52) + CMake + Ninja 编译 qt_dll_test
+﻿# 用 VS2026 (MSVC v14.52) + CMake + Ninja 编译 qt_dll_test
 #
 # 用法:
 #   powershell -ExecutionPolicy Bypass -File scripts\build.ps1
