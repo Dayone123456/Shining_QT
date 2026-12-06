@@ -2,8 +2,10 @@
 # 00_fetch_symbols.ps1 —— 把微软符号服务器上的 PDB 抓到本地缓存 (P0 前置)
 #
 # 联网机执行一次, 之后整目录拷到离线机。离线机用
-#   set _NT_SYMBOL_PATH=srvCache*<缓存目录>
+#   set _NT_SYMBOL_PATH=<缓存目录>
 # 让调试器只查本地, 不联网。
+# 注意: 不要写 srvCache* 前缀 —— 当前微软官方《Symbol Path》文档里已不存在这种写法,
+# 离线机一律用【纯本地目录】, 不写任何 srv* 元素, 保证完全不联网。
 #
 # 用法:
 #   powershell -ExecutionPolicy Bypass -File scripts\tools\00_fetch_symbols.ps1
@@ -59,4 +61,5 @@ Get-ChildItem $CacheDir -Recurse -File -ErrorAction SilentlyContinue |
     }
 
 Write-Ok "把 '$CacheDir' 整个目录拷到离线机"
-Write-Ok ("离线机调试器符号路径: set _NT_SYMBOL_PATH=srvCache*" + $CacheDir)
+Write-Ok ("离线机调试器符号路径: set _NT_SYMBOL_PATH=" + $CacheDir)
+Write-Ok "        (纯本地目录, 不带任何 srv* 元素 -> 离线机绝不联网)" 

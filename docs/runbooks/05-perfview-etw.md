@@ -91,19 +91,19 @@ powershell -ExecutionPolicy Bypass -File scripts\tools\05_perfview_etw.ps1 `
 脚本内部拼出的命令行（见脚本源码，注释里也写明）：
 
 ```text
-PerfView /LogFile:<log> /AcceptEula /MaxCollectSec:<N> /KernelEvents:<ev> collect <exe> [args]
+PerfView /LogFile:<log> /AcceptEula /MaxCollectSec:<N> /KernelEvents:<ev> run <exe> [args]
 ```
 
 各开关作用：
 
 | 开关 | 作用 |
 | --- | --- |
-| `/LogFile:<path>` | 输出写文件（脚本化必备） |
+| `/LogFile:<path>` | **文本日志**输出路径（脚本化必备） |
 | `/AcceptEula` | 静默接受使用协议（脚本里必须加，否则第一次跑会弹窗） |
 | `/MaxCollectSec:<n>` | 采集 n 秒后自动停止 |
 | `/KernelEvents:<list>` | 内核事件组，`VirtualAlloc` 对应“Virtual memory allocation or free operation occurs” |
 | `/Providers:<guid>` | 追加 ETW provider |
-| `collect <exe>` | 让 PerfView 启动并跟踪这个程序 |
+| `run <exe> [args]` | **让 PerfView 启动并跟踪这个程序**（注意是 `run` 不是 `collect`，见第 5 节坑 6/7/8） |
 
 ### 3.2 封装脚本（WPR 路线）
 
@@ -306,7 +306,36 @@ tracefmt.exe C:\out\valloc.etl -p C:\out\TMF -o C:\out\valloc.txt
 2. **非管理员下采集直接被拒**，错误码是 `0x80070005`（Access is denied）或 `0xc5585011`（Failed to enable the policy to profile system performance）。这两个码是“权限问题”的判据，不要误以为是命令写错。
 3. **`tracefmt.exe` / `tracelog.exe` 不在 PATH**，要手工去 `C:\Program Files (x86)\Windows Kits\10\bin\<版本>\x64\` 找。`02_wpr_ram_trace.ps1` 与 `05_perfview_etw.ps1` 都写了自动回退查找逻辑（按版本号排序取最新）。
 4. **`tracefmt` 转出来可能全是 GUID 事件、看不到可读符号**，需要 `-i` 提供映像路径与 PDB 路径。
-5. **`05_perfview_etw.ps1` 会自动 `tracefmt` 转 CSV 并 `tracerpt` 再转一份**，两份文件内容不同：前者保留可读栈（更适合聚合），后者是官方 schema 的平铺表。**优先看 tracefmt 那份。**
+5. **⚠️【本机实测后纠正】`tracefmt` 那份 CSV 并不"保留可读栈"。** 两者都是**逐事件平铺表**：
+   - `tracefmt` 输出 69.17 MB / `tracerpt` 输出 188.95 MB（同一个 9.47 MB 的 ETL）；
+   - 事件名里**没有** `MemAlloc` / `MemFree`（经典 "Windows Kernel" provider 的
+     `MemAlloc` opcode 0x10 在现代 Windows 上不再产生）；
+   - 现代内存事件（`Microsoft-Windows-Kernel-Memory`，GUID `{a669021c-c450-4609-a035-5af59af4df18}`）
+     的 User Data **只剩 `DataSize=N`**，字段和栈都解不开；
+   - `VirtualAlloc` 字符串只出现在 `PageFault` 事件的 `Type` 列（软缺页）。
+
+   → **两份 CSV 都做不了"按调用栈聚合"。** 要还原栈只能用 **PerfView GUI** / **WPA**，
+   或自己写 TraceEvent 解析器（需 .NET 6+，见参考文档 5.4.3）。
+6. **⚠️【本机实测纠正】启动被测程序必须用 `run` 子命令，不能用 `collect <exe> <args>`。**
+   PerfView 的参数解析器把以 `-` 或 `/` 开头的参数一律当成**自己的 qualifier**：
+
+   ```text
+   Error: Unexpected qualifier: --leak-mode.
+   ```
+
+   正确写法是 **qualifier 全放前面 + `run` 启动程序**，`run` 之后的参数原样传给程序。
+   依据源码 `src/PerfView/CommandLineArgs.cs` → `SetupCommandLine()`：
+
+   ```csharp
+   parser.ParameterSetsWhereQualifiersMustBeFirst = new string[] { "run", "UserCommand" };
+   ```
+
+7. **⚠️【本机实测纠正】PerfView.exe 是 GUI 子系统程序，用 `&` 调用会立刻返回。**
+   `$LASTEXITCODE` 为空、采集还在跑脚本就已经去找 ETL → 永远找不到。
+   必须用 `Start-Process -Wait -PassThru`。
+8. **⚠️【本机实测纠正】合并后的 ETL 不写到 `/LogFile:` 指定的路径。**
+   `/LogFile:` 收的是**文本日志**；ETL 写在**当前工作目录**下，文件名固定 `PerfViewData.etl.zip`。
+   必须把工作目录设成输出目录（`-WorkingDirectory`），否则 ETL 会落在别处找不到。
 
 ---
 
@@ -324,8 +353,14 @@ tracefmt.exe C:\out\valloc.etl -p C:\out\TMF -o C:\out\valloc.txt
 | 导出 Heap profile | `wpr -exportprofile Heap <temp>\Heap.wprp` | ✅ 成功，5918 字节 |
 | 非管理员能否采集 | `wpr -start Heap -filemode` / `wpr -start GeneralProfile -filemode` | ❌ `0x80070005 Access is denied` / `0xc5585011 Failed to enable the policy to profile system performance` → **采集必须提权** |
 | WPA 是否安装 | `Test-Path '...\Windows Performance Toolkit'` | ❌ 目录不存在 |
-| `PerfView.exe` 是否存在 | `Get-Command PerfView.exe` | ❌ 不存在 |
-| 封装脚本的命令拼装 | 读 `05_perfview_etw.ps1` 源码 | ✅ 拼出 `/LogFile:` / `/AcceptEula` / `/MaxCollectSec:` / `/KernelEvents:` + `collect <exe>`，与官方开关表一致 |
+| `PerfView.exe` 是否存在 | `Find-Tool 'PerfView.exe'` | ✅ `tools\thirdparty\perfview\PerfView.exe`（23,360,352 字节，sha256 `b89cdc4e2f23db0d893824b4a75e095e5fa623b9a8bdd56d15380fdfa0d7709c`） |
+| .NET Framework 版本 | 读 `HKLM:\...\NDP\v4\Full` 的 Release | ✅ 534296（= 4.8，需 ≥ 461808 即 4.7.2） |
+| **PerfView 采集是否跑通** | `05_perfview_etw.ps1 -TargetExe build\bin\multipage_harness.exe -DurationSec 8` | ✅ **退出码 0**，产出 ETL **9.47 MB** + tracefmt CSV 69.17 MB + tracerpt CSV 188.95 MB |
+| PerfView 是否自动提权 | 看采集日志 | ✅ `Need Elevation, but this process is not Elevated, Relaunching process as Elevated` → 提权由 PerfView 自己完成 |
+| `collect <exe> <args>` 是否可用 | 同上（错误写法） | ❌ `Error: Unexpected qualifier: --leak-mode.` → 必须用 `run` |
+| `& PerfView.exe` 是否会等待 | 同上 | ❌ GUI 子系统程序，**立刻返回**，`$LASTEXITCODE` 为空 → 必须 `Start-Process -Wait` |
+| ETL 落在哪里 | 看日志的 `[Kernel Log: ...]` / `[User mode Log: ...]` | ✅ 落在**工作目录**，文件名 `PerfViewData.etl.zip`（`/LogFile:` 收的是文本日志） |
+| 封装脚本的命令拼装 | 读 `05_perfview_etw.ps1` 源码 | ✅ 拼出 `/LogFile:` / `/AcceptEula` / `/MaxCollectSec:` / `/KernelEvents:` + `run <exe>` |
 
 ### 📄【依据官方文档，未在本机实测】
 
@@ -334,7 +369,7 @@ tracefmt.exe C:\out\valloc.etl -p C:\out\TMF -o C:\out\valloc.txt
 - 自定义 .wprp 的 `SystemProviderId` 上带 `ProcessId` 属性的进程过滤写法（官方《Recording Profile XML Reference》正文未逐字核对）。
 - `Microsoft-Windows-Kernel-Memory` manifest provider 的精确事件语义（需 `wpr -providers` 现场确认）。
 - `tracelog.exe` / `tracefmt.exe` 的完整参数集（微软 Learn 无独立命令参考页）。
-- **PerfView 全部命令行开关的实际拼写**（本机未安装，且部分开关在当前源码中检索不到）。
+- **PerfView 全部命令行开关的实际拼写**（PerfView 已安装并采集跑通，但只有 `/LogFile` / `/AcceptEula` / `/MaxCollectSec` / `/KernelEvents` / `run` 这几个被实测过；部分开关在当前源码中检索不到）。
 - WPA `Memory > VirtualAlloc Commit LifeTimes` 图在实际 ETL 上的呈现。
 
 ### ⚠️【仍需在有管理员权限的机器上验证】

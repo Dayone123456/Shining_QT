@@ -753,7 +753,8 @@ Microsoft 开源的 .NET + 原生性能分析工具（单文件 EXE，基于 ETW
 
 ### 5.3 命令
 
-⚠️【需实测确认 —— 本机未安装 PerfView。下列开关依据官方源码 `src/PerfView/CommandLineArgs.cs` / `CommandProcessor.cs` / `App.cs` 的字段、语义与其中出现过的字面量 `"/noGui"`、`"/logFile"`；**PerfView 的完整帮助以 `PerfView.exe /?` 为准**】
+✅【本机已实测，2026-12-06 —— 已安装 PerfView.exe（23,360,352 字节），采集跑通】
+下列开关依据官方源码 `src/PerfView/CommandLineArgs.cs` / `CommandProcessor.cs` / `App.cs` 的字段、语义与其中出现过的字面量 `"/noGui"`、`"/logFile"`；**PerfView 的完整帮助以 `PerfView.exe /?` 为准**。
 
 | 开关（源码字段） | 语义 |
 | --- | --- |
@@ -805,6 +806,75 @@ if (parsedArgs.OSHeapProcess != 0 || parsedArgs.OSHeapExe != null ||
 - **结论：PerfView 能做**（内置堆/分配事件的栈聚合表，可导出 CSV），但**具体命令行开关名未核实**（见上）。
 - GUI 等价路径（可靠）：PerfView 打开 ETL → Memory 视图 → "Heap Allocations" / "GC Allocs" 表 → 右键 Export to CSV / Save As Text File。
 - ⚠️【未核实】命令行一键导出（`/OpenEtl:` + `/SaveAs:`）的具体拼写。
+
+#### ⚠️【本机实测纠正】启动被测程序必须用 `run` 子命令，不能用 `collect <exe> <args>`
+
+PerfView 的参数解析器（源码 `src/PerfView/Utilities/commandLine.cs` → `ParseWordsIntoQualifiers`）
+把**以 `-` 或 `/` 开头的参数一律当成 PerfView 自己的 qualifier**。因此：
+
+```cmd
+:: ❌ 失败: 参数被当成 qualifier
+"C:\Tools\PerfView.exe" /LogFile:c.log /AcceptEula /MaxCollectSec:30 collect app.exe --leak-mode image
+::   Error: Unexpected qualifier: --leak-mode.
+
+:: ✅ 正确: qualifier 全放前面, 用 run 启动程序, run 之后的参数原样传给程序
+"C:\Tools\PerfView.exe" /LogFile:c.log /AcceptEula /MaxCollectSec:30 /KernelEvents:VirtualAlloc run app.exe --leak-mode image
+```
+
+依据源码 `src/PerfView/CommandLineArgs.cs` → `SetupCommandLine()`：
+
+```csharp
+parser.ParameterSetsWhereQualifiersMustBeFirst = new string[] { "run", "UserCommand" };
+parser.NoDashOnParameterSets = true;
+```
+
+→ 解析器遇到 `run` 之后**不再**把后面的参数按 qualifier 解析。
+
+### 5.4.1 【本机实测纠正】另外两个必踩的坑
+
+| 坑 | 现象 | 正解 |
+|---|---|---|
+| **PerfView.exe 是 GUI 子系统程序** | PowerShell 里 `& PerfView.exe ...` **立刻返回**，`$LASTEXITCODE` 为空，脚本在采集还没结束时就去找 ETL，永远找不到 | 用 `Start-Process -Wait -PassThru` |
+| **合并后的 ETL 不写到 `/LogFile:` 指定的路径** | `/LogFile:` 收的是**文本日志**；ETL 写在**当前工作目录**下，文件名固定 `PerfViewData.etl.zip` | 设 `-WorkingDirectory <输出目录>` |
+
+实测日志证据（`/LogFile:` 是日志，ETL 落在工作目录）：
+
+```text
+[Kernel Log: D:\test\Shining_QT\results\smoke_perfview2\PerfViewData.kernel.etl]
+[User mode Log: D:\test\Shining_QT\results\smoke_perfview2\PerfViewData.etl]
+...
+Merge output file D:\test\Shining_QT\results\smoke_perfview2\PerfViewData.etl
+[Zipping ETL file D:\test\Shining_QT\results\smoke_perfview2\PerfViewData.etl]
+[Writing 0 PDBS to Zip file]
+ZIP output file D:\test\Shining_QT\results\smoke_perfview2\PerfViewData.etl.zip
+```
+
+### 5.4.2 【本机实测】PerfView 会自动提权
+
+非管理员会话下 PerfView 自己在日志里写：
+
+```text
+Need Elevation, but this process is not Elevated, Relaunching process as Elevated
+[EXECUTING: PerfView /RestartingToElevelate:run /BufferSizeMB:256 /StackCompression /MaxCollectSec:8 /KernelEvents:VirtualAlloc /NoGui ...]
+```
+
+→ 采集内核事件（VirtualAlloc）本质上需要管理员，但**提权由 PerfView 自己完成**，
+脚本只要能弹 UAC 并被确认即可，不必自己先提权。
+
+### 5.4.3 【本机实测】tracerpt / tracefmt 解不开现代内核内存事件
+
+把 PerfView 产出的 ETL（12,779,973 字节，398,416 条事件）转成 CSV 后：
+
+- 事件名里**没有** `MemAlloc` / `MemFree`（经典 "Windows Kernel" provider 的
+  `MemAlloc`(opcode 0x10) / `MemFree`(opcode 0x11) 在现代 Windows 上不再产生）；
+- 现代内存事件（`Microsoft-Windows-Kernel-Memory`，GUID `{a669021c-c450-4609-a035-5af59af4df18}`）
+  的 **User Data 只剩 `DataSize=N`**，字段与栈都解不开；
+- `VirtualAlloc` 这个字符串只出现在 `PageFault` 事件的 `Type` 列里
+  （软缺页，10,032 条 PageFault / 8,185 条 StackWalk）。
+
+→ **结论：`tracerpt` / `tracefmt` 只能做"事件平铺", 做不了"按调用栈聚合"。**
+要还原栈必须用 **PerfView GUI**、**WPA**，或自己用 `Microsoft.Diagnostics.Tracing.TraceEvent`
+（⚠️ 该库在 .NET Framework 上依赖 `System.Memory` / `System.Text.Json`，需 .NET 6+ 或补齐依赖）。
 
 ### 5.5 符号
 

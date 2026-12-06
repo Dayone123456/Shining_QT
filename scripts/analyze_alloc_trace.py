@@ -17,6 +17,14 @@ import os
 import sys
 from collections import OrderedDict
 
+# Windows 控制台默认是 GBK/cp936, 直接 print 中文再被管道读取会变成乱码。
+# 强制 stdout/stderr 用 UTF-8 输出。
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 SYSTEM_HINTS = (
     "ntdll", "kernel32", "kernelbase", "ucrtbase", "vcruntime", "msvcrt",
     "api-ms-win", "rpcrt4", "user32", "gdi32", "memtrack", "recordAllocation",

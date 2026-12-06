@@ -93,12 +93,12 @@
 | WPR + WPA | P0 | 中(装完整 WPT) | VirtualAlloc 的内核级调用栈 | profile 列表与 tracerpt/tracefmt 语法已实测; 采集需管理员, 本机被拒 |
 | VMMap | P1 | 低(单文件免安装) | 快照对比, 哪些区域涨了 | **已实测跑通** |
 | UMDH + gflags +ust | P1 | 低(需调试工具) | 堆分配按调用栈排名 | 语法已核对官方文档(含三处常见说法纠错), 未实测 |
-| PerfView | P2 | 低(单文件) | ETW + 符号化 + 调用栈 | 开关名已从官方源码核对, 未实测 |
+| PerfView | P2 | 低(单文件) | ETW + 符号化 + 调用栈 | **采集已实测跑通**(退出码 0, 9.47 MB ETL); 栈的符号化需 GUI |
 | Application Verifier + PMM | P2 | 低(随 SDK) | 是不是"用错了"而不是"用多了" | 语法已核对官方文档, 未实测; PMM 名称含义已查清 |
 | Detours | P3 | 高(编译源码) | 进程内真拦截 | **已实测跑通** |
 | gflags PageHeap | P3 | 低 | 越界写(内存写坏了) | 语法已核对官方文档(含 `/p` vs `/i` 纠错), 未实测 |
 
-### 3.3 官方手段预研中纠正的五个流传错误
+### 3.3 官方手段预研中纠正的八个流传错误
 
 这几条如果照抄会直接白跑, 已在脚本与文档里全部改正:
 
@@ -109,6 +109,9 @@
 | `ust.exe <exe>` | 官方工具清单里**没有** ust.exe | `gflags /i <exe> +ust` |
 | `umdh -p <pid> -f out.ump` | 没有 .ump 格式, 没有 -o 选项, 参数是冒号形式 | `umdh -p:<pid> -f:<file.txt>`; 比较用 `umdh log1.txt log2.txt` |
 | `set _NT_SYMBOL_PATH=srvCache*<dir>` | 当前官方文档里没有 `srvCache*` | 离线一律用纯本地目录; 在线用 `srv*<缓存目录>*<url>` |
+| `PerfView ... collect app.exe --leak-mode image` | PerfView 把以 `-`/`/` 开头的参数当成自己的 qualifier, 直接报 `Unexpected qualifier` | `PerfView <所有 qualifier> run app.exe --leak-mode image` |
+| PowerShell 里 `& PerfView.exe ...` | PerfView.exe 是 GUI 子系统程序, **立刻返回**, $LASTEXITCODE 为空 | `Start-Process -Wait -PassThru` |
+| 认为 ETL 会写到 `/LogFile:` 指定的路径 | `/LogFile:` 收的是**文本日志**; ETL 落在**当前工作目录**下的 `PerfViewData.etl.zip` | 给 PerfView 设 `-WorkingDirectory <输出目录>` |
 
 另外: 微软官方工具清单里**没有名为 "PMM" 的内存调试工具**。
 最接近的三种可能已分别覆盖: AppVerifier/GFlags 的 Page Heap(见 08 篇)、
@@ -224,6 +227,28 @@ pdbfetch --cache tools\symbols --verify C:\Windows\System32\ntdll.dll
 | Sysinternals Suite (374,682,911 字节) | `e7f49d1f4477e416b3051636dc44929b20ae025b46a1ee4cd8c1f1e869af6ae6` |
 | PerfView.exe (23,360,352 字节) | `b89cdc4e2f23db0d893824b4a75e095e5fa623b9a8bdd56d15380fdfa0d7709c` |
 | Detours main 分支源码 | `d32105e0e71c91ad1fe021bab560310e363afd477809feb0e9263436e182ced3` |
+
+### 4.7 PerfView 采集(已实测跑通)
+
+| 项 | 结果 |
+|---|---|
+| 采集命令 | `PerfView /LogFile:<log> /AcceptEula /MaxCollectSec:8 /KernelEvents:VirtualAlloc run multipage_harness.exe --leak-mode image --script ...` |
+| 退出码 | **0** |
+| ETL 产物 | **9.47 MB**(`perfview_20261206_101530.etl.zip`), 内含 398,416 条事件 |
+| 自动提权 | 日志出现 `Need Elevation, but this process is not Elevated, Relaunching process as Elevated` -> 提权由 PerfView 自己完成 |
+| 离线转换 | tracefmt CSV 69.17 MB / tracerpt CSV 188.95 MB, 但**两份都解不开现代内核内存事件的字段与栈** |
+| 结论 | PerfView **能采到**, 但**按调用栈聚合必须在 GUI 里做**(Memory -> VirtualAlloc -> 按栈分组); tracerpt/tracefmt 只能做逐事件平铺 |
+
+### 4.8 Qt 运行库部署(已实测, 解决"找不到 Qt DLL")
+
+| 项 | 结果 |
+|---|---|
+| 问题 | `multipage_harness.exe` 依赖 Qt6Core/Gui/Qml/Quick.dll; 不配 PATH 时进程以 `0xC0000135` **静默退出, 一行输出都没有** |
+| 只部署 DLL 还不够 | `windeployqt` 不带 `--qmldir` 时只创建空的 `qml\` 目录, 运行时报 `module "QtQuick.Controls" is not installed` |
+| 解法 | `windeployqt --release --no-translations --no-opengl-sw --qmldir src\multipage\qml build\bin\multipage_harness.exe`, 已固化进 `scripts\build.ps1` 第 8 步 |
+| 产物 | 28 个 Qt/MSVC DLL + 12 个 `qml\QtQuick\*` 子模块 + `platforms\` |
+| 验证 | **清空 PATH 里的 Qt** 后跑 `validate_chain.ps1 -Mode image -Steps 16` -> **退出码 0**, 归因与基线完全一致 |
+| 意义 | **离线机不需要装 Qt, 也不需要配 PATH** |
 
 ---
 
@@ -392,6 +417,11 @@ Release 构建要带 PDB, 加:
 | PowerShell 脚本无 BOM | PS 5.1 按 ANSI 读 -> 中文注释吞掉后面的语句 | 存成 UTF-8 with BOM | scripts/ |
 | 新增 C++ 目标用动态 CRT | 与 Detours 的 /MT 混用 -> 随机崩溃 | 新目标用 /MT; **Qt 目标必须用 /MD** | CMakeLists.txt |
 | Release 构建没有 PDB | 归因只能停在导出名 | 编译 /Zi + 链接 /DEBUG, PDB 随 exe 归档 | 见 5.2 |
+| Qt 运行库没在 exe 旁 / PATH 里 | 进程 `0xC0000135` 静默退出, 一行输出都没有 | 构建时 `windeployqt --qmldir ...` 部署到 build\bin | scripts/build.ps1 第 8 步 |
+| `windeployqt` 不带 `--qmldir` | 运行时报 `module "QtQuick.Controls" is not installed` | QML 编译进 qrc 了, 默认扫不到 import | scripts/build.ps1 第 8 步 |
+| `Get-ChildItem Kits\bin | Sort-Object { [version]$_.Name } | Kits 的 bin 下混着 `x64`/`x86` 目录, 转 Version 报错 | 先用正则过滤出版本目录再排序 | scripts/tools/_common.ps1 的 Find-KitTool |
+| `Write-Step "文字" + ($x)` | PS 参数模式下 `+` 不做连接, 命令行打印成空 | 整段加括号: `Write-Step ("文字" + $x)` | scripts/tools/05_perfview_etw.ps1 |
+| PS 读 UTF-8 文件用默认编码 | 中文全变乱码 | `Get-Content -Encoding UTF8`; Python 加 `sys.stdout.reconfigure(encoding="utf-8")` | scripts/ |
 
 另外几条工程环境的硬约束:
 
@@ -411,13 +441,15 @@ Release 构建要带 PDB, 加:
 | WinDbg `!heap` 端到端 | 未实测 | 本机没装 Debugging Tools, 且非管理员 |
 | WPR 采集 + ETL 解析 | 未实测 | 非管理员, `wpr -start` 被系统拒(0x80070005 / 0xc5585011) |
 | UMDH 两次日志比较 | 未实测 | 没装 umdh.exe |
-| PerfView 命令行 | 未实测 | 开关名已从官方源码核对, 但没在本机跑过 |
+| PerfView 采集 | **已实测跑通** | 退出码 0, 9.47 MB ETL; 提权由 PerfView 自己完成 |
+| PerfView 按栈聚合 | 未实测 | 需要 PerfView GUI 或 WPA(本机无 GUI 环境); tracerpt/tracefmt 解不开现代内核内存事件的栈 |
 | AppVerifier | 未实测 | 本机 `appverif.exe` 需要提权 |
 | PageHeap | 未实测 | 需要 gflags + 管理员 |
 | Qt 内部帧到"文件:行" | 做不到 | 官方 Qt 包没有 PDB |
 | 非 CRT 分配路径 | 未覆盖 | 自研 hook 只拦 RtlAllocateHeap / VirtualAlloc 系列 |
 | 大规模压测下的 hook 开销 | 未测 | 缺压测场景 |
 | 你的真实工程 | 未验证 | 需要你把工程接进来(见第 5 节) |
+| 离线 ETL 栈聚合器 | 未实现 | TraceEvent 3.1.21 的 netstandard2.0 程序集在 .NET Framework 上缺 System.Memory / System.Text.Json, 本机只有 .NET 6 运行时没有 SDK, 依赖链补不齐; 现方案改用 PerfView GUI / WPA |
 
 **在有管理员权限的机器上, 按各 runbook 第 6 节列的清单补做即可。**
 每一篇都写了"还需在有权限的机器上验证什么"。

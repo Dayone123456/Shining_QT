@@ -207,6 +207,9 @@ Finish with:  memtrack_inject 28304 --stop
 | **归因点包含跟踪器自身帧** | 报表里出现 memtrack 自己的函数 | 用 `g_trackerLow/High` 地址区间跳过自身帧 |
 | **符号化初始化失败** | SymInitialize 失败, 符号全空 | 符号搜索路径必须包含**主 exe 所在目录** |
 | **Qt 目标用静态 CRT** | 随机崩溃 | 新增 C++ 目标用 `/MT`; **Qt 目标必须用默认动态 CRT(`/MD`)**, 混用会崩 |
+| **Qt 运行库不在 exe 旁边 / PATH 里** | 进程以 `0xC0000135 STATUS_DLL_NOT_FOUND` **静默退出, 一行输出都没有** | 构建时用 `windeployqt` 把 Qt DLL + QML 模块部署到 `build\bin\`, 见 runbook 00 第 5.1 节 |
+| **windeployqt 不带 `--qmldir`** | 只创建空的 `qml\` 目录, 运行时报 `module "QtQuick.Controls" is not installed` | 加 `--qmldir src\multipage\qml`, 因为 QML 是编译进 qrc 的, 默认扫不到 import |
+| **PowerShell 读 UTF-8 文件用默认编码** | 中文全变乱码 | `Get-Content -Encoding UTF8`; Python 脚本里 `sys.stdout.reconfigure(encoding="utf-8")` |
 
 ## 6. 本次预研的验证结果
 
@@ -219,6 +222,7 @@ Finish with:  memtrack_inject 28304 --stop
 | 注入器导出 RVA 解析 | **已实测** | 手工解析 PE 导出目录后, LoadLibraryW 与 MemTrackStart 调用均成功 |
 | 归因分析脚本 | **已实测** | `analyze_alloc_trace.py` 产出 md + json, 含覆盖率与疑似泄漏标记 |
 | 归因点跳过自身帧 | **已实测** | 报表里没有 memtrack 内部帧 |
+| **脱离 Qt PATH 独立运行** | **已实测** | 清空 PATH 里的 Qt 后跑 `validate_chain.ps1 -Mode image -Steps 16`, **退出码 0**, 归因结果与基线完全一致(`Qt6Gui!QImageData::create` 16 次 x 64 MB, 存活 1.00 GB) |
 
 **还没做的**:
 1. 覆盖**非 CRT 的分配路径**(自定义 operator new / 池分配 / DirectX 驱动内部分配)

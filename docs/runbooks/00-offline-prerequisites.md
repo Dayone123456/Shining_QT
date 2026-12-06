@@ -185,6 +185,39 @@ powershell -ExecutionPolicy Bypass -File tools\setup\verify_tools.ps1
   tools\thirdparty\_downloads\  (下载归档, 可删)
 ```
 
+### 5.1 ⚠️ Qt 运行库必须一起走, 而且不能只拷 DLL
+
+本工程的 `multipage_harness.exe` 依赖 `Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Qml.dll` / `Qt6Quick.dll`,
+QML 引擎还需要 `QtQuick.Controls` / `QtQuick.Window` 这些 **QML 模块**。
+
+**只把 Qt 的 `bin` 目录拷过去、指望靠 PATH 找**, 会出现两种失败:
+
+| 失败形态 | 现象 |
+|---|---|
+| DLL 找不到 | 进程以 `0xC0000135 STATUS_DLL_NOT_FOUND` **静默退出, 一行输出都没有** |
+| DLL 找到了但 QML 模块没找到 | 启动后报 `module "QtQuick.Controls" is not installed`, 根对象数 = 0 |
+
+正确做法是**构建时就把运行库部署到 exe 旁边**(`scripts\build.ps1` 第 8 步已经做了):
+
+```powershell
+# windeployqt 必须带 --qmldir 指向本工程的 QML 源码目录
+# (我们的 QML 是 qt_add_qml_module 编译进 qrc 的, 默认扫不到 import,
+#  不加 --qmldir 它只会创建空的 qml 目录, 运行时报 module ... is not installed)
+& "D:\Qt\6.8.3\msvc2022_64\bin\windeployqt.exe" --release --no-translations --no-opengl-sw --qmldir ".\src\multipage\qml" ".\build\bin\multipage_harness.exe"
+```
+
+产物(`build\bin\` 下):
+
+```text
+Qt6Core.dll  Qt6Gui.dll  Qt6Qml.dll  Qt6Quick.dll  Qt6Network.dll  Qt6OpenGL.dll ...
+qml\QtQuick\Controls\  qml\QtQuick\Window\  qml\QtQuick\Templates\ ...
+platforms\qwindows.dll
+```
+
+> ✅ **本机实测**: 部署后把 PATH 里的 Qt 全部去掉, `multipage_harness.exe` 依然能完整跑完
+> 页面切换并输出 JSON 报告; `validate_chain.ps1 -Mode image -Steps 16` 退出码 0,
+> 归因结果与带 PATH 时完全一致。**这意味着离线机上不需要装 Qt, 也不需要配 PATH。**
+
 ## 6. 离线机上的第一轮自检(10 分钟)
 
 按这个顺序跑, 每一步都该看到明确的成功信号:
@@ -208,3 +241,15 @@ powershell -ExecutionPolicy Bypass -File scripts\tools\02_wpr_ram_trace.ps1 -Pro
 
 第 4 步是**整个流程的标尺**: 它会自己造出 1 GB 泄漏, 然后把 1 GB 指到
 Qt6Gui!QImageData::create。如果这一步在你的离线机上跑不通, 后面所有官方工具都无从谈起。
+
+> **如果第 4 步报"找不到 Qt6Core.dll"或者进程直接没输出就退出了**,
+> 99% 是 Qt 运行库没部署到位, 去看第 5.1 节。
+>
+> 想确认"到底是不是 Qt 的问题", 用这一招——把 Qt 从 PATH 里彻底去掉再跑:
+>
+> ```powershell
+> $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notlike '*Qt*' }) -join ';'
+> powershell -ExecutionPolicy Bypass -File scripts\validate_chain.ps1 -Mode image -Steps 16 -QtBin 'C:\nonexistent'
+> ```
+>
+> 本机实测: 这样还能跑通(退出码 0), 说明 Qt 运行库已经部署到 `build\bin\` 了。

@@ -72,7 +72,8 @@ $track = Join-Path $OutDir ("memtrack_{0}.json.txt" -f $Mode)
 if (Test-Path $track) {
     Write-Host ""
     Write-Host "==================== memtrack 归因 (调用栈视角) ====================" -ForegroundColor Yellow
-    Get-Content $track -TotalCount 40
+    # memtrack 的 txt 是 UTF-8, 必须显式指定编码, 否则按 GBK 读出来是乱码
+    Get-Content $track -TotalCount 40 -Encoding UTF8
 }
 Write-Host ""
 Write-Host "产物目录: $outFull" -ForegroundColor Green

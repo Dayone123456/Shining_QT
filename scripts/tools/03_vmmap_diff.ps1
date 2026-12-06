@@ -114,5 +114,5 @@ if (-not $python) {
 & python (Join-Path (Get-RepoRoot) 'scripts\tools\vmmap_diff.py') $csvA $csvB --md $md --top 30
 if (Test-Path $md) {
     Write-Ok ("报表: " + $md)
-    Get-Content $md -TotalCount 45 | ForEach-Object { Write-Host $_ }
+    Get-Content $md -TotalCount 45 -Encoding UTF8 | ForEach-Object { Write-Host $_ }
 }

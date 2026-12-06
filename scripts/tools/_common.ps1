@@ -48,6 +48,67 @@ function Find-Tool {
     return $null
 }
 
+# 在 Windows Kits 里按版本号找工具 (tracefmt.exe / tracelog.exe / tracelog.exe ...)
+#
+# 坑: Kits\bin 下面除了版本号目录, 还有 'x64' / 'x86' / 'arm' / 'arm64' 等架构子目录。
+# 直接对目录名做 [version] 转换会抛:
+#   Cannot convert value "x64" to type "System.Version"
+# 所以必须先过滤出形如 10.0.26100.0 的版本目录, 再排序, 然后进架构子目录找。
+function Find-KitTool {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [string]$KitRoot = 'C:\Program Files (x86)\Windows Kits\10'
+    )
+    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+
+    $binRoot = Join-Path $KitRoot 'bin'
+    if (-not (Test-Path $binRoot)) { return $null }
+
+    $kitDirs = @(Get-ChildItem $binRoot -Directory -ErrorAction SilentlyContinue |
+                 Where-Object { $_.Name -match '^\d+(\.\d+)*$' } |
+                 Sort-Object { [version]$_.Name } -Descending)
+
+    foreach ($d in $kitDirs) {
+        # 常见布局: <ver>\x64\<tool>.exe
+        foreach ($arch in @('x64', 'x86', 'arm64')) {
+            $p = Join-Path (Join-Path $d.FullName $arch) $Name
+            if (Test-Path $p) { return $p }
+        }
+        # 少数版本直接放在 <ver>\ 下
+        $p = Join-Path $d.FullName $Name
+        if (Test-Path $p) { return $p }
+    }
+    return $null
+}
+
+# 确保 Qt 运行库在 PATH 上。
+# 正常情况下 scripts\build.ps1 已经用 windeployqt 把 Qt DLL + QML 模块部署到
+# build\bin\, harness 不需要 PATH 也能跑。
+# 但如果有人绕过 build.ps1 编译, 或者换了 Qt 安装目录, 就会出现
+#   0xC0000135 STATUS_DLL_NOT_FOUND —— 进程静默退出, 一行输出都没有, 极难排查。
+# 这个函数做兜底: 找到就加进 PATH, 找不到就给出明确警告。
+function Ensure-QtOnPath {
+    param(
+        [string]$QtBin = 'D:\Qt\6.8.3\msvc2022_64\bin',
+        [string]$ExeDir = ''
+    )
+    $dirs = @($env:PATH -split ';')
+    if ($dirs -contains $QtBin) { return $env:PATH }
+    # exe 旁边已经部署好 Qt DLL 时不需要动 PATH
+    if ($ExeDir) {
+        $deployed = @(Get-ChildItem $ExeDir -Filter 'Qt6Core.dll' -ErrorAction SilentlyContinue)
+        if ($deployed.Count -gt 0) { return $env:PATH }
+    }
+    if (Test-Path $QtBin) {
+        $env:PATH = $QtBin + ';' + $env:PATH
+        Write-Warn ("已把 Qt 运行库目录加入 PATH: " + $QtBin)
+        return $env:PATH
+    }
+    Write-Warn ("找不到 Qt 运行库目录: " + $QtBin + " —— Qt 程序会以 0xC0000135 静默退出")
+    return $env:PATH
+}
+
 function Write-Step { param([string]$Text) Write-Host ("==> " + $Text) -ForegroundColor Cyan }
 function Write-Ok   { param([string]$Text) Write-Host ("    [OK] " + $Text) -ForegroundColor Green }
 function Write-Warn { param([string]$Text) Write-Host ("    [!]  " + $Text) -ForegroundColor Yellow }

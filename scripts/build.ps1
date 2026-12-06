@@ -105,4 +105,32 @@ if ($redist -and (Test-Path $outDir)) {
     Write-Host "已复制 MSVC 运行库到 $outDir"
 }
 
+# ---- 8. 部署 Qt 运行库 + QML 模块到输出目录 ----
+# 为什么必须有这一步:
+#   multipage_harness.exe 依赖 Qt6Core/Gui/Qml/Quick.dll, QML 引擎还需要
+#   QtQuick.Controls / QtQuick.Window 这些 QML 模块。
+#   如果只靠 PATH 指向 Qt 安装目录, 一旦没配 PATH, 进程会以 0xC0000135
+#   (STATUS_DLL_NOT_FOUND) 静默退出, 一行输出都没有 —— 极难排查。
+#   部署到 exe 旁边后, harness 可以脱离 PATH 独立运行。
+#
+# windeployqt 必须带 --qmldir 指向本工程的 QML 源码目录:
+#   我们的 QML 是用 qt_add_qml_module 编译进 qrc 的, windeployqt 扫不到 import,
+#   不加 --qmldir 它只会创建空的 qml 目录, 运行时就会报
+#       module "QtQuick.Controls" is not installed
+$windeploy = Join-Path $QtDir "bin\windeployqt.exe"
+$harness = Join-Path $outDir "multipage_harness.exe"
+if ((Test-Path $windeploy) -and (Test-Path $harness)) {
+    $qmlSrc = Join-Path $root "src\multipage\qml"
+    & $windeploy --release --no-translations --no-opengl-sw --qmldir $qmlSrc $harness | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        $qtDlls = @(Get-ChildItem $outDir -Filter "Qt6*.dll" -ErrorAction SilentlyContinue).Count
+        $qmlMods = @(Get-ChildItem (Join-Path $outDir "qml\QtQuick") -Directory -ErrorAction SilentlyContinue).Count
+        Write-Host ("已部署 Qt 运行库 (" + $qtDlls + " 个 DLL) 与 QML 模块 (" + $qmlMods + " 个 QtQuick 子模块) -> " + $outDir)
+    } else {
+        Write-Warning ("windeployqt 失败 (exit " + $LASTEXITCODE + "), harness 只能靠 PATH 找到 Qt")
+    }
+} else {
+    Write-Warning "找不到 windeployqt.exe 或 multipage_harness.exe, 跳过 Qt 部署"
+}
+
 Write-Host ("编译完成: " + (Join-Path $outDir "qml_memory_test.exe")) -ForegroundColor Green

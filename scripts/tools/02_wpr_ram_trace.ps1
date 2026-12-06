@@ -75,8 +75,11 @@ function Convert-Etl {
 
     Write-Host ""
     Write-Host "判读要点:" -ForegroundColor Cyan
-    Write-Host "  * 有 WPA 的话直接用 WPA 打开 ETL: 内存 -> VirtualAlloc 分配"
-    Write-Host "  * 没有 WPA 就用上面的 CSV, 按 Stack 列做 group by 找 Top N 分配栈"
+    Write-Host "  * 有 WPA 的话直接用 WPA 打开 ETL: 内存 -> VirtualAlloc 分配, 按调用栈分组"
+    Write-Host "  * 没有 WPA 就用上面的 CSV 做事件平铺统计"
+    Write-Host "  * ⚠️【本机实测纠正】别指望在 tracerpt/tracefmt 转出来的 CSV 里按 Stack 聚合:"
+    Write-Host "    现代内核内存事件(Microsoft-Windows-Kernel-Memory)的字段与栈解不开, User Data 只剩 DataSize=N"
+    Write-Host "    要还原调用栈只能用 WPA / PerfView GUI, 或自己写 TraceEvent 解析器"
     Write-Host "  * ETL 里如果没有调用栈, 说明采集时没开 StackWalk, 换 profile 或用自定义 wprp"
 }
 
@@ -88,15 +91,10 @@ $tracefmt = Find-Tool 'tracefmt.exe'
 $tracelog = Find-Tool 'tracelog.exe'
 $tracerpt = Find-Tool 'tracerpt.exe'
 if (-not $tracefmt) {
-    $kitBin = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory -ErrorAction SilentlyContinue |
-              Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-    if ($kitBin) {
-        $x64 = Join-Path $kitBin.FullName 'x64'
-        $c = Join-Path $x64 'tracefmt.exe'
-        if (Test-Path $c) { $tracefmt = $c }
-        $c = Join-Path $x64 'tracelog.exe'
-        if (Test-Path $c) { $tracelog = $c }
-    }
+    # Kits 的 bin 目录下混着 'x64' 这类架构目录, 不能直接对目录名做 [version] 转换,
+    # 必须由 Find-KitTool 先过滤出版本目录再排序。
+    if (-not $tracefmt) { $tracefmt = Find-KitTool 'tracefmt.exe' }
+    if (-not $tracelog) { $tracelog = Find-KitTool 'tracelog.exe' }
 }
 
 if (-not $OutDir) { $OutDir = New-ResultDir 'wpr' }

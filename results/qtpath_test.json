@@ -1,0 +1,123 @@
+{
+    "leakMode": "image",
+    "samples": [
+        {
+            "commit": 112279552,
+            "handles": 1561,
+            "imageCommit": 252547072,
+            "label": "baseline",
+            "mappedCommit": 171843584,
+            "privateCommit": 100118528,
+            "regions": 1799,
+            "reserved": 4610891776,
+            "threads": 38,
+            "time": "2026-12-06T10:17:41",
+            "virtual": 5135400960,
+            "workingSet": 137543680
+        },
+        {
+            "commit": 112279552,
+            "handles": 1561,
+            "imageCommit": 252547072,
+            "label": "before:home",
+            "mappedCommit": 171843584,
+            "privateCommit": 100118528,
+            "regions": 1799,
+            "reserved": 4610891776,
+            "threads": 38,
+            "time": "2026-12-06T10:17:41",
+            "virtual": 5135400960,
+            "workingSet": 137641984
+        },
+        {
+            "commit": 189988864,
+            "handles": 1561,
+            "imageCommit": 252547072,
+            "label": "after:home",
+            "mappedCommit": 171843584,
+            "privateCommit": 177721344,
+            "regions": 1805,
+            "reserved": 4600426496,
+            "threads": 38,
+            "time": "2026-12-06T10:17:41",
+            "virtual": 5202538496,
+            "workingSet": 215879680
+        },
+        {
+            "commit": 190332928,
+            "handles": 1639,
+            "imageCommit": 252547072,
+            "label": "before:list",
+            "mappedCommit": 176361472,
+            "privateCommit": 178008064,
+            "regions": 1867,
+            "reserved": 4599091200,
+            "threads": 37,
+            "time": "2026-12-06T10:17:41",
+            "virtual": 5206007808,
+            "workingSet": 216494080
+        },
+        {
+            "commit": 259047424,
+            "handles": 1644,
+            "imageCommit": 252547072,
+            "label": "after:list",
+            "mappedCommit": 176365568,
+            "privateCommit": 246587392,
+            "regions": 1873,
+            "reserved": 4597641216,
+            "threads": 37,
+            "time": "2026-12-06T10:17:41",
+            "virtual": 5273141248,
+            "workingSet": 285491200
+        },
+        {
+            "commit": 259047424,
+            "handles": 1644,
+            "imageCommit": 252547072,
+            "label": "before:gallery",
+            "mappedCommit": 176365568,
+            "privateCommit": 246587392,
+            "regions": 1873,
+            "reserved": 4597641216,
+            "threads": 37,
+            "time": "2026-12-06T10:17:43",
+            "virtual": 5273141248,
+            "workingSet": 285503488
+        },
+        {
+            "commit": 330399744,
+            "handles": 1644,
+            "imageCommit": 252547072,
+            "label": "after:gallery",
+            "mappedCommit": 176369664,
+            "privateCommit": 317833216,
+            "regions": 1884,
+            "reserved": 4610162688,
+            "threads": 37,
+            "time": "2026-12-06T10:17:43",
+            "virtual": 5356912640,
+            "workingSet": 357113856
+        },
+        {
+            "commit": 330657792,
+            "handles": 1644,
+            "imageCommit": 252547072,
+            "label": "final",
+            "mappedCommit": 176369664,
+            "privateCommit": 318091264,
+            "regions": 1884,
+            "reserved": 4609904640,
+            "threads": 37,
+            "time": "2026-12-06T10:17:44",
+            "virtual": 5356912640,
+            "workingSet": 357388288
+        }
+    ],
+    "schema": "multipage/1",
+    "script": [
+        "home",
+        "list",
+        "gallery"
+    ]
+}

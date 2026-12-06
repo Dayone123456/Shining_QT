@@ -98,3 +98,13 @@ Testing/
 /results/chain/sym*.json
 /results/chain/tlsfix.json
 /results/chain/bis_*.json
+
+# ETW / PerfView 采集产物: 单份 ETL 就有 10~190 MB, 只保留日志当证据
+/results/smoke_*/
+/results/perfview_smoke/*.etl
+/results/perfview_smoke/*.etl.zip
+/results/perfview_smoke/*.csv
+/results/perfview_smoke/**/*.etl
+
+# 零 PATH 依赖验证的中间产物 (脚本可重新生成)
+/results/chain_nopath/vad_image_*.json

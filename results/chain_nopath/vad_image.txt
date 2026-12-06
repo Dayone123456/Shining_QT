@@ -1,0 +1,49 @@
+==== memvad 快照 ====
+进程: multipage_harness.exe (PID 47660)
+路径: D:\test\Shining_QT\build\bin\multipage_harness.exe
+时间: 2026-12-06 10:18:20
+
+---- 总量 ----
+提交大小 PrivateUsage : 118.86 MB
+已提交 (VAD 统计)     : 511.95 MB
+  私有 MEM_PRIVATE    : 107.22 MB
+  映像 MEM_IMAGE      : 240.85 MB
+  映射 MEM_MAPPED     : 163.88 MB
+保留 (MEM_RESERVE)    : 4.30 GB
+虚拟地址空间          : 4.80 GB
+工作集                : 133.63 MB
+驻留页合计            : 133.60 MB
+句柄 / 线程 / 模块    : 1570 / 39 / 132
+区域数                : 1494
+
+---- 分类汇总 ----
+类别                       区域数        提交量         驻留
+Image                           944     240.85 MB      62.32 MB
+Mapped File                      37     134.38 MB       1.16 MB
+Private RW                      177     107.11 MB      64.56 MB
+Shared                          107      29.50 MB       5.54 MB
+Private RWX                       2       68.0 KB       12.0 KB
+Private RO                        9       36.0 KB        8.0 KB
+Private RX                        1        4.0 KB        4.0 KB
+Image (reserved)                 93           0 B           0 B
+Private RO (reserved)           120           0 B           0 B
+Shared (reserved)                 4           0 B           0 B
+
+---- TOP 15 区域 (按大小) ----
+基址                 大小         驻留         类别                 保护  归属
+0x7FF4A2140000          4.00 GB          0 B  Private RO (reserved) ?     
+0x158D6C2B000          97.36 MB          0 B  Private RO (reserved) ?     
+0x7FF5A2160000         32.00 MB          0 B  Private RO (reserved) ?     
+0x158D2C21000          31.75 MB          0 B  Private RO (reserved) ?     
+0x158D4CB0000          31.19 MB          0 B  Private RO (reserved) ?     
+0x7FFDC9747000         26.31 MB      1.98 MB  Image                R     amdxx64.dll
+0x158D0BE0000          25.12 MB     18.95 MB  Private RW           RW    
+0x7FFD6B781000         21.30 MB      5.71 MB  Image                XR    SogouPY.ime
+0x158CE360000          19.25 MB     168.0 KB  Mapped File          R     StaticCache.dat
+0x158CAE10000          18.79 MB     152.0 KB  Mapped File          R     msyh.ttc
+0x158C27E0000          18.79 MB      24.0 KB  Mapped File          R     msyh.ttc
+0x158BDF2A000          18.40 MB          0 B  Shared (reserved)    ?     
+0x158C4650000          16.10 MB       8.0 KB  Mapped File          R     msyhbd.ttc
+0x158C17E0000          16.00 MB      84.0 KB  Mapped File          R     ~FontCache-FontFace.dat
+0x7FFDC87A1000         15.65 MB      2.98 MB  Image                XR    amdxx64.dll
+

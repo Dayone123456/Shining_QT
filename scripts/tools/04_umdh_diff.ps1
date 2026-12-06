@@ -132,7 +132,7 @@ if (-not $python) {
     & python (Join-Path (Get-RepoRoot) 'scripts\tools\umdh_stack_diff.py') $logA $logB --md $md --top 40 --quiet
     if (Test-Path $md) {
         Write-Ok ("报表: " + $md)
-        Get-Content $md -TotalCount 50 | ForEach-Object { Write-Host $_ }
+        Get-Content $md -TotalCount 50 -Encoding UTF8 | ForEach-Object { Write-Host $_ }
     }
 }
 
