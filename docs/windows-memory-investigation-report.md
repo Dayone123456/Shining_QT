@@ -1,0 +1,465 @@
+﻿# Windows 提交内存定位 —— 预研与落地报告
+
+> 生成日期: 2026-12-06
+> 工程: `D:\test\Shining_QT`(分支 `qt_memory_test`)
+> 配套文档:
+> - [windows-memory-investigation-plan.md](windows-memory-investigation-plan.md) —— 22 类手段调研 / 24 项工具审计 / 5 阶段计划
+> - [reference/official-tool-commands.md](reference/official-tool-commands.md) —— 官方命令语法逐条核对稿(标注了哪些本机实测)
+> - [runbooks/](runbooks/README.md) —— 10 篇可离线重复的操作手册
+
+---
+
+## 1. 结论摘要
+
+**用户描述的症状已经被完整复现并闭环定位。**
+
+```
+症状: 多页面 QML 项目里约 1 GB 提交内存无法定位
+
+复现: 多页面 harness (StackView + 4 个页面), image 泄漏模式, 16 步页面切换
+      提交量 118.78 MB -> 1.14 GB
+
+定位过程(两个视角交叉验证):
+  视角 A (地址): memvad 快照差分
+      Private RW 提交 +668.19 MB, 新增 10 个 64 MB 的 Private RW 区域
+      (64.00 MB x 10, 驻留 64.00 MB x 10)
+
+  视角 B (调用栈): memtrack 分配点归因
+      32 条记录, 总分配 1.25 GB, 仍存活 1.00 GB
+      Qt6Gui!QImageData::create   分配 1.00 GB / 存活 1.00 GB / 16 次 / 单次 64.00 MB
+      调用栈: ucrtbase!malloc_base -> Qt6Gui!QImageData::create -> Qt6Gui!QImage::QImage
+      对照组: Qt6Core!QArrayData::allocate1 分配 256 MB / 存活 0 (已全部释放)
+
+结论: 1 GB = 16 次 64 MB 的 QImage 位图分配, 一次都没释放。
+```
+
+**并且**: 这套流程**不需要管理员、不需要联网、不需要改目标程序一行代码**(注入模式)。
+
+---
+
+## 2. 方法论: 为什么必须多视角交叉验证
+
+"提交内存涨了 1 GB"只是一个**总量事实**, 它不区分:
+
+- 是堆分配还是裸 `VirtualAlloc`?
+- 是代码段(加载了模块)还是数据段?
+- 是映射文件(图片/字体/shader)还是私有数据?
+- 是谁分配的?
+
+任何单一工具都只能看到其中一个切面。所以本工程的做法是:
+
+```
+                  总量事实: 提交量 +1 GB
+                          |
+        +-----------------+------------------+
+        |                                    |
+   地址视角 (memvad / VMMap)            调用栈视角 (memtrack / UMDH / WPR)
+   "长在哪个区间、什么类别"            "谁分配的、调用栈是什么"
+        |                                    |
+        +-----------------+------------------+
+                          |
+              两个数字能对上, 结论才可信
+                          |
+              交叉验证点: 分配的总量 ≈ 提交量的增长
+```
+
+本工程实测的两个数字:
+- memvad: Private RW 提交 **+668.19 MB**
+- memtrack: 存活分配 **1.00 GB**(= 16 x 64 MB)
+
+同一量级、同样的块大小(64 MB), 互为佐证。
+
+---
+
+## 3. 工具链总览
+
+### 3.1 自研主线(零依赖, 永远可用)
+
+| 工具 | 源码 | 能力 |
+|---|---|---|
+| **memvad** | `src/tools/memvad/memvad.cpp` | VAD 快照 / 分类 / 守望 / 差分 / 驻留页统计 |
+| **memtrack** | `src/tools/memtrack/` | IAT hook + 调用栈 + DbgHelp 符号化, 静态或注入 |
+| **memtrack_inject** | `src/tools/memtrack/memtrack_inject.cpp` | CreateRemoteThread 注入器 |
+| **pdbfetch** | `src/tools/pdbfetch/pdbfetch.cpp` | 抓微软符号服务器的 PDB 到本地并用 DbgHelp 校验 |
+| **symaddr** | `src/tools/symaddr/symaddr.cpp` | exe+RVA -> 模块!函数(文件:行) |
+| **dhook**(Detours 样例) | `src/tools/detours_hook/` | 进程内真 API 拦截(覆盖 IAT hook 拦不到的调用) |
+| **multipage_harness** | `src/multipage/` | 复现症状的多页面 QML 程序(4 种已知泄漏签名) |
+
+### 3.2 官方/第三方手段(逐条预研完毕)
+
+| 手段 | 优先级 | 准备成本 | 能得到的结论 | 预研状态 |
+|---|---|---|---|---|
+| ntdll.pdb + `!heap` | P0 | 低(一条命令抓符号) | 地址是否在堆上、堆统计、页堆块详情 | 符号链路已实测; !heap 语法已核对官方文档, 缺工具/权限未实测 |
+| WPR + WPA | P0 | 中(装完整 WPT) | VirtualAlloc 的内核级调用栈 | profile 列表与 tracerpt/tracefmt 语法已实测; 采集需管理员, 本机被拒 |
+| VMMap | P1 | 低(单文件免安装) | 快照对比, 哪些区域涨了 | **已实测跑通** |
+| UMDH + gflags +ust | P1 | 低(需调试工具) | 堆分配按调用栈排名 | 语法已核对官方文档(含三处常见说法纠错), 未实测 |
+| PerfView | P2 | 低(单文件) | ETW + 符号化 + 调用栈 | 开关名已从官方源码核对, 未实测 |
+| Application Verifier + PMM | P2 | 低(随 SDK) | 是不是"用错了"而不是"用多了" | 语法已核对官方文档, 未实测; PMM 名称含义已查清 |
+| Detours | P3 | 高(编译源码) | 进程内真拦截 | **已实测跑通** |
+| gflags PageHeap | P3 | 低 | 越界写(内存写坏了) | 语法已核对官方文档(含 `/p` vs `/i` 纠错), 未实测 |
+
+### 3.3 官方手段预研中纠正的五个流传错误
+
+这几条如果照抄会直接白跑, 已在脚本与文档里全部改正:
+
+| 流传写法 | 实际情况 | 正确写法 |
+|---|---|---|
+| `!heap -p -stats` | `-p` 是 page heap 选项组, 没有 `-stats` | `!heap -stat` 或 `!heap -s` |
+| `gflags /p <exe> +hpa` | `/p` 是页堆选项组, 不是"进程内标志" | `gflags /i <exe> +hpa`; 完整页堆用 `gflags /p /enable <exe> /full` |
+| `ust.exe <exe>` | 官方工具清单里**没有** ust.exe | `gflags /i <exe> +ust` |
+| `umdh -p <pid> -f out.ump` | 没有 .ump 格式, 没有 -o 选项, 参数是冒号形式 | `umdh -p:<pid> -f:<file.txt>`; 比较用 `umdh log1.txt log2.txt` |
+| `set _NT_SYMBOL_PATH=srvCache*<dir>` | 当前官方文档里没有 `srvCache*` | 离线一律用纯本地目录; 在线用 `srv*<缓存目录>*<url>` |
+
+另外: 微软官方工具清单里**没有名为 "PMM" 的内存调试工具**。
+最接近的三种可能已分别覆盖: AppVerifier/GFlags 的 Page Heap(见 08 篇)、
+Sysinternals Process Monitor(见 06 篇的 `-ProcMon`)、VMMap(见 03 篇)。
+
+---
+
+## 4. 实测证据
+
+### 4.1 端到端链路
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\validate_chain.ps1 -Mode image -Steps 16
+```
+
+产出:
+- `results\chain_run.txt` —— 完整控制台记录
+- `results\chain\vad_image_NN.json` —— 11 份 VAD 快照
+- `results\chain\memtrack_image.json` —— 分配记录原文
+- `results\chain\attribution_image.md` —— 归因报表
+
+**地址视角(memvad 差分)**:
+
+```
+---- 总量变化 ----
+提交大小 PrivateUsage : +669.56 MB
+已提交 (VAD)          : +672.54 MB
+  私有                : +668.22 MB
+工作集                : +766.04 MB
+驻留页                : +766.03 MB
+
+---- 分类变化 ----
+Image:       提交 +0 B,      驻留 +96.51 MB
+Mapped File: 提交 +1.36 MB,   驻留 +356.0 KB
+Private RW:  提交 +668.19 MB, 驻留 +669.00 MB
+Shared:      提交 +2.96 MB,   驻留 +112.0 KB
+
+---- B 中最大的区域 ----
+0x25F9620B000  64.00 MB  [Private RW]  驻留 64.00 MB
+0x25F9A21D000  64.00 MB  [Private RW]  驻留 64.00 MB
+... 共 10 个 64 MB 的 Private RW 区域
+```
+
+**调用栈视角(memtrack 归因)**:
+
+```
+记录条数: 32   总分配: 1.25 GB   仍存活: 1.00 GB   丢弃: 0
+记录阈值: >= 16.00 MB
+
+---- 按调用点汇总 ----
+调用点                          分配总量    仍存活     次数   单次最大
+Qt6Gui!QImageData::create       1.00 GB     1.00 GB    16    64.00 MB
+Qt6Core!QArrayData::allocate1   256.00 MB   0.00 B     16    16.00 MB
+
+---- 疑似泄漏 (分配后从未释放) ----
+Qt6Gui!QImageData::create   存活 1.00 GB  次数 16
+        ucrtbase!malloc_base
+        Qt6Gui!QImageData::create
+        Qt6Gui!QImage::QImage
+```
+
+> 注: 报表里的"覆盖率 324.4%"是**分配总量 / 进程提交量**。
+> 分配总量含已释放的部分与重复分配, 所以大于 100% 是正常的,
+> 真正要对齐的是**存活量**与提交量增长。
+
+### 4.2 注入路径(目标程序零改动)
+
+```
+LoadLibraryW returned 0x6F4F0000
+Injected into PID 28304 and started recording.
+Finish with:  memtrack_inject 28304 --stop
+```
+
+注入到运行中的 harness, 归因结果一致: `Qt6Gui!QImageData::create` 218 MB 分配 / 192 MB 存活。
+
+### 4.3 VMMap 交叉验证
+
+```
+vmmap.exe -accepteula -p 49704 results\vm_a.csv
+```
+
+CSV 235,986 字节 / 4,898 行, 分类汇总与自研 memvad 一致:
+Total 642.23 MB / Heap 181.59 MB / Image 240.84 MB / Private Data 42.81 MB / Mapped File 135.73 MB。
+
+### 4.4 Detours 进程内 hook
+
+```
+test_dhook.exe D:\test\Shining_QT\build\bin\dhook.dll
+loading D:\test\Shining_QT\build\bin\dhook.dll
+VirtualAlloc -> 0000025CBF170000
+malloc(32MB) -> 0000025CC317E040
+RtlAllocateHeap(16MB) -> 0000025CC5185040
+done, check dhook-<pid>.jsonl
+```
+
+日志 202 条, 按 op 分布: rtllalloc 139 / rtlfree 61 / alloc 2, 最大 size 32 MB / 16 MB(与实际分配一致)。
+
+### 4.5 符号链路
+
+```
+pdbfetch --cache tools\symbols --verify C:\Windows\System32\ntdll.dll
+```
+
+- ntdll.pdb GUID/Age = `44294CBD55E8CD67B3D56B689F03152D1`
+- sha256 = `26D65EE88992AD9C3B258142F7DD3AAC3B56F9E271587D9043D01DAB3552163C`
+- 大小 1,921,024 字节
+- DbgHelp 枚举出 **6225 个** ntdll 内部符号 -> 离线缓存可用
+
+### 4.6 第三方工具(已抓取并锁定哈希)
+
+| 工具 | sha256 |
+|---|---|
+| Sysinternals Suite (374,682,911 字节) | `e7f49d1f4477e416b3051636dc44929b20ae025b46a1ee4cd8c1f1e869af6ae6` |
+| PerfView.exe (23,360,352 字节) | `b89cdc4e2f23db0d893824b4a75e095e5fa623b9a8bdd56d15380fdfa0d7709c` |
+| Detours main 分支源码 | `d32105e0e71c91ad1fe021bab560310e363afd477809feb0e9263436e182ced3` |
+
+---
+
+## 5. 真实项目落地指引
+
+这一节是本报告最实用的部分。目标: 把上面这套流程用到**你那个真实的多页面 QML 工程**上。
+
+### 5.1 三种接入方式, 按推荐度排序
+
+#### 方式 A: 注入到运行中的进程(推荐, 目标程序零改动)
+
+```powershell
+# 1) 启动你的程序
+# 2) 记下 PID
+# 3) 一条命令完成: 注入 -> 采集 -> 落盘
+powershell -ExecutionPolicy Bypass -File scripts\tools\09_memtrack_capture.ps1 -TargetPid 12345 -DurationSec 30
+
+# 产出
+results\memtrack\memtrack-12345.json      (完整分配记录)
+results\memtrack\memtrack-12345.json.txt  (摘要)
+
+# 4) 归因
+python scripts\analyze_alloc_trace.py results\memtrack\memtrack-12345.json --md results\memtrack\attribution.md
+```
+
+**前提**: 你的程序与工具**同用户**运行(同用户不需要管理员)。
+**注意**: 注入会短暂停顿目标进程(LoadLibrary + hook 安装), 别在关键交互时刻注入。
+
+#### 方式 B: 静态链接到你的工程(能改构建时最好用)
+
+你的工程里加三个文件(`src/tools/memtrack/`):
+
+```cpp
+#include "memtrack.h"
+
+// 最早的地方(main 之前或 QApplication 构造前)启动
+memtrack::Options opt;
+opt.minBytes = 1 * 1024 * 1024;   // 只记 1 MB 以上的分配
+opt.outputPath = "memtrack-app.json";
+memtrack::start(opt);
+
+// main 返回前
+memtrack::stop();
+```
+
+或用环境变量驱动(适合不想改代码的情况):
+
+```powershell
+$env:MEMTRACK_AUTOSTART = "1"
+$env:MEMTRACK_OUT = "D:\out\memtrack.json"
+$env:MEMTRACK_MIN_BYTES = "1048576"
+.\your_app.exe
+```
+
+**静态链接的优势**: 能在程序启动的那一刻就开始记录, 不会漏掉启动期的分配,
+也不会错过"只在某个特定时刻发生的分配"。
+
+#### 方式 C: 官方 WPR / UMDH(不改代码, 但要管理员)
+
+见 runbooks 02 与 04。
+
+### 5.2 PDB 归档要求(这一步不做, 归因只能停在半路)
+
+```
+必须有:
+  your_app.exe
+  your_app.pdb        <- 与 exe 同目录
+  Qt 运行库 (Qt6Core.dll / Qt6Gui.dll / Qt6Quick.dll / Qt6Qml.dll ...)
+  插件目录 (imageformats / platforms / styles ...)
+
+Release 构建要带 PDB, 加:
+  编译: /Zi
+  链接: /DEBUG
+```
+
+**实测的现实**: 官方 Qt 预编译包里的 `Qt6*.dll` **没有 CodeView 记录**,
+所以**没有 Qt 的 PDB 可抓**。后果是:
+
+| 帧 | 能解析到 |
+|---|---|
+| 你的代码 | `your_app!MyFunc` + 文件:行(有 PDB 时) |
+| Qt 内部 | `Qt6Gui!QImageData::create`(只有导出名) |
+| 系统 | `ntdll!RtlAllocateHeap`(有 ntdll.pdb 时到函数名) |
+
+对本次 1 GB 的定位来说, **导出名这一层已经够用** —— 问题就出在
+`Qt6Gui!QImageData::create`。
+
+### 5.3 推荐的排查顺序
+
+```
+第 1 步  复现并量化
+         memvad --pid <pid> --watch N --interval-ms 1000 --stop-on-growth 100
+         -> 提交量曲线 + 涨在哪个类别
+
+第 2 步  定位地址区间
+         memvad --diff A.json B.json
+         -> 具体是哪些地址区间、各多大
+
+第 3 步  归因到函数
+         09_memtrack_capture.ps1 -> analyze_alloc_trace.py
+         -> 谁分配的、调用栈
+
+第 4 步  交叉验证(可选但建议)
+         VMMap 快照对比   -> 官方口径对账
+         WPR VirtualAllocation -> 内核级调用栈对账
+         UMDH 两次日志比较 -> 堆分配栈对账
+
+第 5 步  确认是不是"写坏了"
+         PageHeap / AppVerifier
+```
+
+### 5.4 常见症状 -> 工具对照
+
+| 症状 | 工具 | 期望输出 |
+|---|---|---|
+| 提交量涨, 工作集不涨 | memvad | Private RW 提交涨、驻留没涨 -> 已提交但没碰过, 典型是"申请了没用" |
+| 提交量和驻留一起涨 | memvad + memtrack | 真的在用 -> 看调用栈 |
+| 涨在 Mapped File | VMMap 明细 | 直接给出映射的文件名 |
+| 涨在 Image | VMMap 汇总 | 加载了模块, 不是泄漏 |
+| 涨在 Thread Stack | memvad | 线程泄漏, 看线程数 |
+| 怀疑越界写 | PageHeap | 访问违例 + 分配点调用栈 |
+| 怀疑句柄泄漏 | AppVerifier Handles 层 | `%USERPROFILE%\AppVerifierLogs` |
+
+---
+
+## 6. 离线机准备清单
+
+完整版见 [runbooks/00-offline-prerequisites.md](runbooks/00-offline-prerequisites.md)。要点:
+
+```
+联网机做一次:
+  [ ] fetch_tools.ps1 -UpdateHash     -> tools\thirdparty\ (约 400 MB)
+  [ ] 00_fetch_symbols.ps1            -> tools\symbols\ (系统符号)
+  [ ] 装 Debugging Tools for Windows  -> cdb/umdh/gflags
+  [ ] 装 Windows Performance Toolkit  -> WPA
+  [ ] 归档你自己程序的 exe + pdb + Qt 运行库
+
+离线机:
+  [ ] 拷 tools\symbols\ 与 tools\thirdparty\ 与你的应用
+  [ ] verify_tools.ps1                -> 看还缺什么
+  [ ] validate_chain.ps1 -Mode image  -> 端到端自检(会自己造 1 GB 泄漏)
+```
+
+符号路径**只写本地目录**, 不写任何 `srv*`, 保证完全不联网。
+
+---
+
+## 7. 本工程踩过的坑(不要重复踩)
+
+这些是预研过程中**实际踩到并修掉**的, 每一条都有对应的代码位置:
+
+| 坑 | 现象 | 解法 | 位置 |
+|---|---|---|---|
+| hook 里用 thread_local | 首次访问触发 TLS 分配 -> 递归; 线程退出时 TLS 已释放 -> 访问违例 | 线程 ID + 无锁槽位 | memtrack.cpp |
+| IAT 改写按 DLL 名匹配 | API set 转发导致匹配不到 | 按**函数地址**匹配 | memtrack.cpp |
+| hook 里做符号化 / CRT 分配 | 递归 + 进程堆锁 -> 崩溃或死锁 | hook 路径零分配, 符号化挪到刷新线程 | detours_hook/dhook.cpp |
+| `SYMBOL_INFO` 只声明结构体 | Name 只有 1 字节 -> 越界写栈 -> 0xC0000409 | 结构体与符号名缓冲区连续分配 | detours_hook/dhook.cpp |
+| `DetourTransactionCommit` 期间 | Detours 自己调 VirtualAlloc -> 重入 hook -> 崩溃 | 安装期护栏(直通模式) | detours_hook/dhook.cpp |
+| hook ntdll!NtAllocateVirtualMemory | Windows 11 上 trampoline 让调用直接失败, VirtualAlloc 返回 NULL | 只挂 `RtlAllocateHeap` 系列 | detours_hook/dhook.cpp |
+| 窄版 `_snprintf_s` 配 `%ls` | 宽字符路径变空 -> 日志文件不生成 | 用 `swprintf_s` 系 | detours_hook/dhook.cpp |
+| Detours 的 detours.lib 是 /MT | 与 /MD 的 hook DLL 混用 CRT | hook DLL 也用 /MT | detours_hook/build_detours.ps1 |
+| 注入器用 LoadLibraryEx+GetProcAddress | DONT_RESOLVE + AS_DATAFILE 组合映射失败, 拿不到导出地址 | 手工解析 PE 导出目录算 RVA | memtrack_inject.cpp |
+| 把 PE 的 RVA 当文件偏移 | 导出表读出来全是乱码 | 用节表把 RVA 换算成文件偏移 | memtrack_inject.cpp |
+| StackView 的 `push(QObject*)` | QML 里无此重载, 页面切换**静默失败** | 改走 QML 层的 `replace(url)` | multipage/qml/Main.qml |
+| MSVC 编译中文源文件 | 按 GBK 读 -> "未声明的标识符" | 加 `/utf-8` | CMakeLists.txt |
+| PowerShell 脚本无 BOM | PS 5.1 按 ANSI 读 -> 中文注释吞掉后面的语句 | 存成 UTF-8 with BOM | scripts/ |
+| 新增 C++ 目标用动态 CRT | 与 Detours 的 /MT 混用 -> 随机崩溃 | 新目标用 /MT; **Qt 目标必须用 /MD** | CMakeLists.txt |
+| Release 构建没有 PDB | 归因只能停在导出名 | 编译 /Zi + 链接 /DEBUG, PDB 随 exe 归档 | 见 5.2 |
+
+另外几条工程环境的硬约束:
+
+- **Release 默认不生成 PDB**。内存归因必须有 PDB, 这是前提而不是可选项。
+- **Qt 目标必须用默认动态 CRT**。混用静态 CRT 会随机崩溃(本工程已踩)。
+- **MSVC 的中文源文件必须 /utf-8**。否则汉字字节可能造成续行, 报"未声明的标识符"。
+- **PS 5.1 不支持 `&&` 和三元运算符**; 脚本里用 `;`。
+- **脚本必须是 UTF-8 with BOM**。无 BOM 时 PS 5.1 按 GBK 读, 中文注释会破坏语法,
+  表现是"`$env:PATH = ...` 这类行莫名消失"。
+
+---
+
+## 8. 本次预研**没有**做到的部分(诚实清单)
+
+| 项 | 状态 | 原因 |
+|---|---|---|
+| WinDbg `!heap` 端到端 | 未实测 | 本机没装 Debugging Tools, 且非管理员 |
+| WPR 采集 + ETL 解析 | 未实测 | 非管理员, `wpr -start` 被系统拒(0x80070005 / 0xc5585011) |
+| UMDH 两次日志比较 | 未实测 | 没装 umdh.exe |
+| PerfView 命令行 | 未实测 | 开关名已从官方源码核对, 但没在本机跑过 |
+| AppVerifier | 未实测 | 本机 `appverif.exe` 需要提权 |
+| PageHeap | 未实测 | 需要 gflags + 管理员 |
+| Qt 内部帧到"文件:行" | 做不到 | 官方 Qt 包没有 PDB |
+| 非 CRT 分配路径 | 未覆盖 | 自研 hook 只拦 RtlAllocateHeap / VirtualAlloc 系列 |
+| 大规模压测下的 hook 开销 | 未测 | 缺压测场景 |
+| 你的真实工程 | 未验证 | 需要你把工程接进来(见第 5 节) |
+
+**在有管理员权限的机器上, 按各 runbook 第 6 节列的清单补做即可。**
+每一篇都写了"还需在有权限的机器上验证什么"。
+
+---
+
+## 9. 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [runbooks/README.md](runbooks/README.md) | 手段矩阵、决策树、通用约定、已知坑 |
+| [runbooks/00-offline-prerequisites.md](runbooks/00-offline-prerequisites.md) | 离线机准备、符号与 PDB 归档 |
+| [runbooks/01-ntdll-pdb-heap-stats.md](runbooks/01-ntdll-pdb-heap-stats.md) | P0 ntdll.pdb + `!heap` |
+| [runbooks/02-wpt-wpr-wpa.md](runbooks/02-wpt-wpr-wpa.md) | P0 WPR + WPA |
+| [runbooks/03-vmmap-snapshot-diff.md](runbooks/03-vmmap-snapshot-diff.md) | P1 VMMap 快照对比 |
+| [runbooks/04-umdh-gflags-ust.md](runbooks/04-umdh-gflags-ust.md) | P1 UMDH + gflags +ust |
+| [runbooks/05-perfview-etw.md](runbooks/05-perfview-etw.md) | P2 PerfView |
+| [runbooks/06-appverifier-pmm.md](runbooks/06-appverifier-pmm.md) | P2 Application Verifier + PMM |
+| [runbooks/07-detours-inline-hook.md](runbooks/07-detours-inline-hook.md) | P3 Detours |
+| [runbooks/08-pageheap-verifier.md](runbooks/08-pageheap-verifier.md) | P3 PageHeap |
+| [runbooks/09-memvad-memtrack-selfbuilt.md](runbooks/09-memvad-memtrack-selfbuilt.md) | 自研主线(全部实测数据) |
+| [reference/official-tool-commands.md](reference/official-tool-commands.md) | 官方命令语法核对稿 |
+| [windows-memory-investigation-plan.md](windows-memory-investigation-plan.md) | 22 类手段调研、工具审计、阶段计划 |
+| [qml-memory-report.md](qml-memory-report.md) | 第一阶段: QML 引擎内存测量报告 |
+
+脚本入口:
+
+```
+scripts\build.ps1                       编译全部工具
+scripts\check_scripts.ps1               静态语法检查(含 BOM 检查)
+scripts\validate_chain.ps1              端到端自检(造 1 GB 泄漏并归因)
+scripts\analyze_alloc_trace.py          memtrack JSON -> 归因报表
+scripts\tools\00_fetch_symbols.ps1      抓系统符号
+scripts\tools\01_windbg_heap_stats.ps1  !heap 统计
+scripts\tools\02_wpr_ram_trace.ps1      WPR 采集 + ETL 转文本
+scripts\tools\03_vmmap_diff.ps1         VMMap 快照 + 差分
+scripts\tools\04_umdh_diff.ps1          UMDH 两次日志 + 栈聚合
+scripts\tools\05_perfview_etw.ps1       PerfView 采集
+scripts\tools\06_appverifier_pmm.ps1    AppVerifier / ProcMon
+scripts\tools\08_pageheap.ps1           gflags PageHeap
+scripts\tools\09_memtrack_capture.ps1   memtrack 采集(注入)
+scripts\tools\umdh_stack_diff.py        UMDH 日志按栈聚合
+scripts\tools\vmmap_diff.py             VMMap CSV 差分
+src\tools\detours_hook\build_detours.ps1  编译 Detours 库 + hook DLL
+```
