@@ -51,7 +51,7 @@ Makefile
 install_manifest.txt
 compile_commands.json
 
-# Python 缓存
+# Python cache
 __pycache__/
 *.pyc
 
@@ -71,8 +71,27 @@ vcpkg_installed/
 Testing/
 .cache/
 
-# 本地工具链/安装缓存 (不属于源码)
-.tooling/
-results/*.log
-results/**/*.log
+# ---------------------------------------------------------------------------
+# 内存定位预研工程专用忽略规则
+# ---------------------------------------------------------------------------
 
+# 第三方工具与符号缓存: 体积大, 由联网机执行 tools/setup/fetch_tools.ps1 抓取,
+# 再整个目录拷到离线机; 仓库里只保留 lock 文件里的 SHA256 与抓取脚本。
+/tools/thirdparty/
+/tools/symbols/
+
+# 调试过程中的临时产物
+/results/scratch/
+*.err
+/results/inj_harness.*
+
+# 原始 VAD 地址快照: 单份 300 KB+, 可由 scripts/validate_chain.ps1 重新生成。
+# 需要留档对比的那几份用 git add -f 强制加入。
+/results/chain/vad_image_*.json
+
+# 归因中间产物 (分析脚本的输入)
+/results/chain/jsoncheck.json
+/results/chain/sp*.json
+/results/chain/sym*.json
+/results/chain/tlsfix.json
+/results/chain/bis_*.json

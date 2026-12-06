@@ -1,0 +1,13 @@
+==== memtrack 分配归因摘要 ====
+记录条数: 9  总分配: 187.84 MB  仍存活: 138.27 MB  丢弃: 0
+阈值: >= 1.00 MB
+符号化: 已启用
+
+---- 按调用点汇总 (按分配总量) ----
+[187.84 MB / 存活 138.27 MB / 9 次] multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF75257C808  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF75257AD52  multipage_harness!memtrack::`anonymous namespace'::hookVirtualAlloc
+      0x7FFCDD141029  Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId
+      0x7FFCDCEEFAD0  Qt6Qml!QQmlEnginePrivate::_qt_property_translationLanguage_offset
+      0x7FFCDCEE7DEF  Qt6Qml!QV4::ExecutionEngine::ExecutionEngine
+      0x7FFCDCEB2E2E  Qt6Qml!QJSEngine::QJSEngine

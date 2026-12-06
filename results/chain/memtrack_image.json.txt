@@ -1,0 +1,20 @@
+==== memtrack 分配归因摘要 ====
+记录条数: 32  总分配: 1.25 GB  仍存活: 1.00 GB  丢弃: 0
+阈值: >= 16.00 MB
+符号化: 已启用
+
+---- 按调用点汇总 (按分配总量) ----
+[1.00 GB / 存活 1.00 GB / 16 次] Qt6Gui!QImageData::create
+      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6D0D7AA05  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFCAE325B15  Qt6Gui!QImageData::create
+      0x7FFCAE317299  Qt6Gui!QImage::QImage
+[256.00 MB / 存活 0 B / 16 次] Qt6Core!QArrayData::allocate1
+      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6D0D7AA05  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFCCB5B7AC3  Qt6Core!QArrayData::allocate1
+      0x7FFCCB551980  Qt6Core!QByteArray::reallocData

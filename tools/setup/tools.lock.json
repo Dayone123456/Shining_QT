@@ -1,0 +1,79 @@
+{
+  "schema": "memtools-lock/1",
+  "updated": "2026-12-04 00:00:00",
+  "notes": "外部工具锁定文件。sha256 为空表示首次下载后用 -UpdateHash 回填。kind=installer 的条目需要管理员安装, 体积大, 建议在联网机上装好再把符号与工具拷贝到离线机。",
+  "tools": [
+    {
+      "id": "sysinternals",
+      "name": "Sysinternals Suite",
+      "purpose": "VMMap 快照对比 / Process Explorer 句柄与提交量 / RAMMap 物理内存使用 / ProcDump 转储",
+      "kind": "portable-zip",
+      "url": "https://download.sysinternals.com/files/SysinternalsSuite.zip",
+      "sha256": "",
+      "target": "sysinternals",
+      "requiresAdmin": false,
+      "offlineReady": true
+    },
+    {
+      "id": "perfview",
+      "name": "PerfView",
+      "purpose": "ETW 采集与堆/分配调用栈分析 (自带符号化)",
+      "kind": "single-exe",
+      "url": "https://github.com/microsoft/perfview/releases/download/v4.0.2/PerfView.exe",
+      "sha256": "",
+      "target": "perfview\\PerfView.exe",
+      "requiresAdmin": false,
+      "offlineReady": true
+    },
+    {
+      "id": "detours",
+      "name": "Detours (源码)",
+      "purpose": "真正的 API 拦截 (trampoline 改写), 覆盖 IAT hook 拦不到的内部调用; 仓库里自带一个示例",
+      "kind": "portable-zip",
+      "url": "https://github.com/microsoft/Detours/archive/refs/heads/main.zip",
+      "sha256": "",
+      "target": "detours",
+      "requiresAdmin": false,
+      "offlineReady": true
+    },
+    {
+      "id": "windbg",
+      "name": "Debugging Tools for Windows (WinDbg / cdb / umdh / gflags)",
+      "purpose": "!heap -p -stats 分配点排名, UMDH 堆快照按栈聚合, gflags PageHeap",
+      "kind": "installer",
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/get-started/install-the-sdk",
+      "bootstrapper": "winsdksetup.exe",
+      "installCommand": "/features Debuggers /q /ceip off /norestart",
+      "sha256": "",
+      "target": "windbg",
+      "requiresAdmin": true,
+      "offlineReady": true
+    },
+    {
+      "id": "wpt",
+      "name": "Windows Performance Toolkit (WPR + WPA)",
+      "purpose": "VirtualAlloc 调用栈, 堆事件, 驻留集分析 (WPR 部分系统自带, WPA 需要完整 WPT)",
+      "kind": "installer",
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/get-started/adk-install",
+      "bootstrapper": "adksetup.exe",
+      "installCommand": "/features Windows Performance Toolkit /q /ceip off",
+      "sha256": "",
+      "target": "wpt",
+      "requiresAdmin": true,
+      "offlineReady": true
+    },
+    {
+      "id": "appverifier",
+      "name": "Application Verifier",
+      "purpose": "堆损坏 / 句柄泄漏 / 锁问题的运行时检查; 与 UMDH 配合定位堆异常",
+      "kind": "installer",
+      "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/appverifier",
+      "bootstrapper": "",
+      "installCommand": "",
+      "sha256": "",
+      "target": "appverifier",
+      "requiresAdmin": true,
+      "offlineReady": true
+    }
+  ]
+}

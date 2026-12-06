@@ -1,0 +1,27 @@
+==== memtrack 分配归因摘要 ====
+记录条数: 9  总分配: 187.84 MB  仍存活: 138.27 MB  丢弃: 0
+阈值: >= 1.00 MB
+符号化: 已启用
+
+---- 按调用点汇总 (按分配总量) ----
+[145.58 MB / 存活 128.00 MB / 4 次] Qt6Gui!QImageData::create
+      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6D0D7AA05  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFCAE325B15  Qt6Gui!QImageData::create
+      0x7FFCAE324D0C  Qt6Gui!QImage::copy
+[32.00 MB / 存活 0 B / 2 次] Qt6Core!QArrayData::allocate1
+      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6D0D7AA05  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFD1B827AC3  Qt6Core!QArrayData::allocate1
+      0x7FFD1B7C1980  Qt6Core!QByteArray::reallocData
+[10.27 MB / 存活 10.27 MB / 3 次] Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId
+      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6D0D7AC62  multipage_harness!memtrack::`anonymous namespace'::hookVirtualAlloc
+      0x7FFD1BFA1029  Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId
+      0x7FFD1BD4FAD0  Qt6Qml!QQmlEnginePrivate::_qt_property_translationLanguage_offset
+      0x7FFD1BD47DEF  Qt6Qml!QV4::ExecutionEngine::ExecutionEngine

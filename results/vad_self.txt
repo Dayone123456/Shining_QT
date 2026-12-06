@@ -1,0 +1,40 @@
+==== memvad 快照 ====
+进程: memvad.exe (PID 45964)
+路径: D:\test\Shining_QT\build\bin\memvad.exe
+时间: 2026-12-04 17:30:24
+
+---- 总量 ----
+提交大小 PrivateUsage : 528.0 KB
+已提交 (VAD 统计)     : 10.23 MB
+  私有 MEM_PRIVATE    : 212.0 KB
+  映像 MEM_IMAGE      : 8.28 MB
+  映射 MEM_MAPPED     : 1.75 MB
+保留 (MEM_RESERVE)    : 4.04 GB
+虚拟地址空间          : 4.05 GB
+工作集                : 3.99 MB
+驻留页合计            : 8.00 MB
+句柄 / 线程 / 模块    : 65 / 1 / 5
+区域数                : 70
+
+---- 分类汇总 ----
+类别                       区域数        提交量         驻留
+Image                            32       8.28 MB       3.45 MB
+Mapped File                       5       1.23 MB      104.0 KB
+Shared                           11      528.0 KB      308.0 KB
+Private RW                        7      204.0 KB      144.0 KB
+Private RO                        2        8.0 KB        4.0 KB
+Image (reserved)                  4           0 B           0 B
+Private RO (reserved)             7           0 B           0 B
+Shared (reserved)                 2           0 B           0 B
+
+---- TOP 8 区域 (按大小) ----
+基址                 大小         驻留         类别                 保护  归属
+0x7FF47A9F0000          4.00 GB          0 B  Private RO (reserved) ?     
+0x7FF57AA10000         32.00 MB          0 B  Private RO (reserved) ?     
+0x7FFDD3AFD000          2.00 MB     200.0 KB  Image                R     KERNELBASE.dll
+0x7FFDD3951000          1.67 MB     412.0 KB  Image                XR    KERNELBASE.dll
+0x1640666000            1.60 MB          0 B  Private RO (reserved) ?     
+0x7FFDD67B1000          1.46 MB      1.46 MB  Image                XR    ntdll.dll
+0x7FF47A8F5000        1004.0 KB          0 B  Shared (reserved)    ?     
+0x1640500000           984.0 KB          0 B  Private RO (reserved) ?     
+

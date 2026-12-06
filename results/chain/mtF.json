@@ -1,0 +1,10 @@
+{
+  "schema": "memtrack/1",
+  "pid": 43844,
+  "minBytes": 1048576,
+  "totals": {"records": 0, "allocBytes": 0, "liveBytes": 0, "dropped": 0},
+  "sites": [
+  ],
+  "allocations": [
+  ]
+}
