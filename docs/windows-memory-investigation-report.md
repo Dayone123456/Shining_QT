@@ -53,6 +53,20 @@
 
 详见 [4.9 节](#49-第二轮实测管理员权限下2026-12-06)。
 
+### 1.2 第三轮(盲测)的增量: 工具能不能定位**未知**的泄漏
+
+前两轮证明的是"工具能复核已知答案" —— 泄漏点是 harness 里写死的四种,
+工具认识那几行代码就会赢。第三轮做的是更难的一件事:
+**让泄漏的种类和量级在运行时随机决定**, 工具在拿不到答案的前提下把它找出来。
+
+| 能力 | 第二轮 | 第三轮 |
+|---|---|---|
+| 泄漏形态 | 写死的 4 种 | **种子随机派生**(签名 + 量级), 真值写独立文件 |
+| 评分 | 人工复核已知答案 | **预注册四条判据 + 无泄漏对照组**, 事后脚本打分 |
+| 结果 | — | **32 轮 32/32 通过, 混淆矩阵干净对角线** |
+
+详见 [4.10 节](#410-第三轮盲测验证2026-12-06) 与 [blind-leak-verification.md](blind-leak-verification.md)。
+
 ---
 
 ## 2. 方法论: 为什么必须多视角交叉验证
@@ -555,11 +569,57 @@ Traces could not be callected because the Stack Trace Database is full.
 
 以及官方清理方式: `gflags /i <exe> 0xFFFFFFFF`(删该映像的 IFEO 项)。
 
----
+### 4.10 第三轮: 盲测验证(2026-12-06)
 
+前两轮证明的是"工具能复核已知答案"。这一轮做的是更难的一件事:
+**让泄漏的种类和量级在运行时随机决定, 工具在完全不知道答案的前提下把它找出来。**
+
+#### 4.10.1 怎么做到"盲"
+
+harness 新增 `--leak-random <seed>`: 进程内用 splitmix64 把种子派生成一组参数 ——
+泄漏签名(image / component / object / window 四选一)与量级(位图尺寸、QML 字面量个数、
+实例数、窗口数)全部由种子决定。派生出来的计划写到 `--ground-truth-out` 指定的
+**独立文件**, 工具链(memtrack + analyze_alloc_trace.py)只读得到分配记录, 永远碰不到真值。
+应用报告里的 `leakMode` 字段同时被脱敏成 `<blinded>`, 每轮自检。
+
+评分标准**预注册**在 `scripts/verify_blind_leak.py` 顶部的 `RUBRIC` 表里(跑分之前写死):
+
+| 判据 | 内容 |
+|---|---|
+| C1 命中 | 工具结论里存在存活站点, 其调用点命中该签名预期的 (模块, 符号) |
+| C2 量级 | image 用确定性倍数区间 [0.6, 1.6]; 其余用绝对下限 2 MB |
+| C3 判别 | 同 (模块, 符号) 的存活量 >= 无泄漏对照组的 1.5 倍, 且绝对增量 >= 1 MB |
+| C4 排名 | 命中站点排在工具结论前 5 名 |
+
+#### 4.10.2 实测结果
+
+| 项 | 结果 |
+|---|---|
+| 轮次 | **32 轮**(种子 0~31), 每轮 8 次页面切换 |
+| 通过率 | **32 / 32 = 100%** |
+| 混淆矩阵 | **干净对角线**, 非对角线全部为 0(image 10/10, component 6/6, object 10/10, window 6/6) |
+| 盲测完整性自检 | 32 轮的工具侧报告 `leakMode` 均为 `<blinded>` |
+| 噪声地板 | 无泄漏对照组里, 工具仍报出 `Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId` 存活 11.39 MB |
+
+对照组那条噪声地板是这轮最重要的发现之一: **只看"有没有命中预期的模块+符号"是没有意义的** ——
+工具在任何健康进程上都会报出启动期的固定开销。必须和同脚本的无泄漏对照组比, 判据才有意义。
+
+#### 4.10.3 盲测顺带挖出来的一个真实缺陷
+
+盲测第一版在 16 KB 阈值下跑, 被测进程**全部以 `0xC0000409` 崩掉**。cdb 抓栈后根因很清楚:
+memtrack 的**周期落盘线程**在持有 `g_mutex` 的情况下拷贝 `std::vector`, 拷贝要分配内存,
+分配又回到 hook 里, hook 里又要拿同一把非递归 mutex → MSVC 抛 `std::system_error` → terminate。
+
+**前两轮没暴露**, 是因为那些用例都在 5 秒的自动落盘周期之前就跑完了; 盲测把进程跑长了, bug 才现形。
+已修复: 落盘期间置 `g_paused` 让 hook 跳过记录, 并改成先 `reserve` 再 `assign`。
+这条是**工具的缺陷而不是 harness 的问题** —— 内存调查工具把被调查的程序搞崩了, 这种坑必须在接入真实工程之前修掉。
+
+完整方法、逐轮数据、混淆矩阵与复现步骤见 [blind-leak-verification.md](blind-leak-verification.md)。
+
+---
 ## 8. 本次预研**没有**做到的部分(诚实清单)
 
-> 本表在**第二轮(管理员权限下)实测后**已更新。
+> 本表在**第三轮(盲测)后**已更新。
 > 已完成的项从"未实测"改成了实测结论; 仍然做不到的, 写清楚**为什么做不到**。
 
 | 项 | 状态 | 原因 |
@@ -574,12 +634,13 @@ Traces could not be callected because the Stack Trace Database is full.
 | PerfView 采集 | **已实测跑通** | 退出码 0, 9.47 MB ETL; 提权由 PerfView 自己完成 |
 | PerfView / WPA GUI 按栈聚合 | 未实测 | 需要 GUI 环境; 但功能已被自研 etlstack 以离线方式补上 |
 | tracerpt / tracefmt 解现代内核内存事件的栈 | **做不到** | 事件 User Data 只剩 `DataSize=N`, 字段与栈都解不开 → 按栈聚合改走 etlstack |
+| 盲测: 不知道答案时定位**未知**泄漏 | **已实测** | 32 轮(种子随机决定签名与量级, 真值隔离, 工具侧报告脱敏)全部通过, 混淆矩阵干净对角线; 详见 4.10 节与 docs/blind-leak-verification.md |
 | 应用自身帧到"文件:行" | **已实测** | memtrack 与 etlstack 均给出 `MultiPageApp.cpp:178` 这类结果, 前提是 exe 同目录有 PDB |
 | Qt 内部帧到"文件:行" | **做不到** | 官方 Qt 包不含 PDB(其 PDB 路径指向 Qt 私有构建机 `C:\Users\qt\work\qt\...`); 只能到函数名(导出表) |
 | 无 PDB 模块的函数名 | 降级处理 | DbgHelp 回退到"最近的导出符号", 名字是错的 → etlstack 按位移阈值判定并显示为 `模块![?无本地PDB, 仅导出符号, 位移 +0xNNN]`, 不把错名字当事实 |
 | 非 CRT 分配路径 | 未覆盖 | 自研 hook 只拦 RtlAllocateHeap / VirtualAlloc 系列 |
 | 大规模压测下的 hook 开销 | 未测 | 缺压测场景 |
-| 你的真实工程 | 未验证 | 需要你把工程接进来(见第 5 节) |
+| 你的真实工程 | 未验证 | 第三轮盲测验证的是**工具链自身**在未知泄漏上的自洽性(本工程 harness), 不能代替真实工程接入; 需要你把工程接进来(见第 5 节), 用同一套脚本重跑 |
 
 **还剩下的、必须在别的机器上补做的**, 每一篇 runbook 第 6 节都列了清单:
 
@@ -610,6 +671,7 @@ Traces could not be callected because the Stack Trace Database is full.
 | [reference/official-tool-commands.md](reference/official-tool-commands.md) | 官方命令语法核对稿 |
 | [windows-memory-investigation-plan.md](windows-memory-investigation-plan.md) | 22 类手段调研、工具审计、阶段计划 |
 | [qml-memory-report.md](qml-memory-report.md) | 第一阶段: QML 引擎内存测量报告 |
+| [blind-leak-verification.md](blind-leak-verification.md) | 第三阶段: 盲测验证 —— 不知道答案时能不能定位未知泄漏 |
 
 脚本入口:
 
@@ -617,6 +679,8 @@ Traces could not be callected because the Stack Trace Database is full.
 scripts\build.ps1                       编译全部工具
 scripts\check_scripts.ps1               静态语法检查(含 BOM 检查)
 scripts\validate_chain.ps1              端到端自检(造 1 GB 泄漏并归因)
+scripts\verify_blind_leak.py             盲测评分器(预注册判据)
+scripts\tools\10_blind_leak_test.py      盲测编排器(多轮随机种子 + 对照组 + 混淆矩阵)
 scripts\analyze_alloc_trace.py          memtrack JSON -> 归因报表
 scripts\tools\00_fetch_symbols.ps1      抓系统符号
 scripts\tools\01_windbg_heap_stats.ps1  !heap 统计

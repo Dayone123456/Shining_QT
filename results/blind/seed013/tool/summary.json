@@ -1,0 +1,351 @@
+{
+  "totals": {
+    "records": 803,
+    "allocBytes": 306309453,
+    "liveBytes": 22604898,
+    "dropped": 0
+  },
+  "coverage": null,
+  "sites": [
+    {
+      "site": "Qt6Core!QArrayData::allocate1",
+      "bytes": 173750457,
+      "liveBytes": 16402,
+      "count": 297,
+      "maxBytes": 16777216,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Core!QArrayData::allocate1",
+        "Qt6Core!QByteArray::QByteArray",
+        "Qt6Core!QRingBuffer::reserve",
+        "Qt6Core!QRingBuffer::append"
+      ]
+    },
+    {
+      "site": "Qt6Gui!QImageData::create",
+      "bytes": 93388800,
+      "liveBytes": 0,
+      "count": 24,
+      "maxBytes": 9216000,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Gui!QImageData::create",
+        "Qt6Gui!QImage::copy",
+        "Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame",
+        "Qt6Quick!QSGRenderLoop::cleanup"
+      ]
+    },
+    {
+      "site": "Qt6Gui!QEdidParser::parseEdidString",
+      "bytes": 19195904,
+      "liveBytes": 8635392,
+      "count": 317,
+      "maxBytes": 161280,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Gui!QEdidParser::parseEdidString",
+        "Qt6Gui!QWindowsThemeCache::themeName",
+        "Qt6Gui!QRhi::beginFrame",
+        "Qt6Quick!QSGRenderLoop::qt_metacast"
+      ]
+    },
+    {
+      "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+      "bytes": 12009472,
+      "liveBytes": 12009472,
+      "count": 22,
+      "maxBytes": 4464640,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookVirtualAlloc",
+        "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+        "Qt6Qml!QQmlEnginePrivate::_qt_property_translationLanguage_offset",
+        "Qt6Qml!QV4::ExecutionEngine::ExecutionEngine",
+        "Qt6Qml!QJSEngine::QJSEngine",
+        "Qt6Qml!QQmlEngine::QQmlEngine"
+      ]
+    },
+    {
+      "site": "Qt6Core!QArrayData::reallocateUnaligned",
+      "bytes": 3259680,
+      "liveBytes": 0,
+      "count": 47,
+      "maxBytes": 131056,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlReAllocateHeap",
+        "ucrtbase!realloc_base",
+        "Qt6Core!QArrayData::reallocateUnaligned",
+        "multipage_harness!QArrayDataPointer<mem::RegionInfo>::reallocateAndGrow",
+        "multipage_harness!mem::Probe::take",
+        "multipage_harness!MultiPageApp::sampleMemory"
+      ]
+    },
+    {
+      "site": "d3d11!",
+      "bytes": 2281216,
+      "liveBytes": 1140608,
+      "count": 64,
+      "maxBytes": 48112,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "d3d11!",
+        "d3d11!D3D11CoreCreateLayeredDevice",
+        "d3d11!D3DPerformance_SetMarker",
+        "d3d11!CreateDirect3D11DeviceFromDXGIDevice",
+        "d3d11!D3D11CoreCreateLayeredDevice"
+      ]
+    },
+    {
+      "site": "d3d9!",
+      "bytes": 758912,
+      "liveBytes": 0,
+      "count": 4,
+      "maxBytes": 317856,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "KERNELBASE!LocalAlloc",
+        "d3d9!",
+        "d3d9!",
+        "d3d9!",
+        "d3d9!"
+      ]
+    },
+    {
+      "site": "Qt6Gui!QWindowsDirectWriteFontDatabase::populateFontDatabase",
+      "bytes": 626828,
+      "liveBytes": 0,
+      "count": 1,
+      "maxBytes": 626828,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "gdi32full!EnumFontFamiliesExW",
+        "gdi32full!EnumFontFamiliesExW",
+        "Qt6Gui!QWindowsDirectWriteFontDatabase::populateFontDatabase",
+        "Qt6Gui!QFontDatabasePrivate::ensureFontDatabase",
+        "Qt6Gui!QFontDatabasePrivate::findFont"
+      ]
+    },
+    {
+      "site": "Qt6Quick!QSGBatchRenderer::Renderer::map",
+      "bytes": 294912,
+      "liveBytes": 294912,
+      "count": 2,
+      "maxBytes": 262144,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlReAllocateHeap",
+        "ucrtbase!realloc_base",
+        "Qt6Quick!QSGBatchRenderer::Renderer::map",
+        "Qt6Quick!QSGBatchRenderer::Renderer::uploadBatch",
+        "Qt6Quick!QSGBatchRenderer::Renderer::prepareRenderPass",
+        "Qt6Quick!QSGBatchRenderer::Renderer::render"
+      ]
+    },
+    {
+      "site": "Qt6Qml!QV4::Heap::InternalClass::changeVTableImpl",
+      "bytes": 114928,
+      "liveBytes": 114928,
+      "count": 3,
+      "maxBytes": 65584,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Qml!QV4::Heap::InternalClass::changeVTableImpl",
+        "Qt6Qml!QV4::IdentifierTable::sweep",
+        "Qt6Qml!QV4::IdentifierTable::sweep",
+        "Qt6Qml!QV4::Object::insertMember"
+      ]
+    },
+    {
+      "site": "Qt6Qml!QQmlJavaScriptExpression::~QQmlJavaScriptExpression",
+      "bytes": 114720,
+      "liveBytes": 114720,
+      "count": 2,
+      "maxBytes": 57360,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Qml!QQmlJavaScriptExpression::~QQmlJavaScriptExpression",
+        "Qt6Qml!QQmlPropertyCapture::captureNonBindableProperty",
+        "Qt6Qml!QQmlPropertyCapture::captureProperty",
+        "Qt6Qml!QV4::QObjectWrapper::getProperty"
+      ]
+    },
+    {
+      "site": "urlmon!GetZoneFromAlternateDataStreamEx",
+      "bytes": 114688,
+      "liveBytes": 0,
+      "count": 7,
+      "maxBytes": 16384,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "KERNELBASE!GetVolumeNameForVolumeMountPointW",
+        "urlmon!GetZoneFromAlternateDataStreamEx",
+        "urlmon!GetZoneFromAlternateDataStreamEx",
+        "urlmon!CoInternetGetSession",
+        "urlmon!CoInternetGetSession"
+      ]
+    },
+    {
+      "site": "Qt6Qml!QV4::IdentifierTable::addEntry",
+      "bytes": 98432,
+      "liveBytes": 32792,
+      "count": 4,
+      "maxBytes": 32792,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Qml!QV4::IdentifierTable::addEntry",
+        "Qt6Qml!QV4::IdentifierTable::asPropertyKeyImpl",
+        "Qt6Qml!QV4::String::createPropertyKeyImpl",
+        "Qt6Qml!QV4::ExecutionEngine::newIdentifier"
+      ]
+    },
+    {
+      "site": "Qt6Qml!QQmlJavaScriptExpression::allocatePropertyChangeTrigger",
+      "bytes": 73744,
+      "liveBytes": 73744,
+      "count": 1,
+      "maxBytes": 73744,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Qml!QQmlJavaScriptExpression::allocatePropertyChangeTrigger",
+        "Qt6Qml!QQmlPropertyCapture::captureBindableProperty",
+        "Qt6Qml!QHashedStringRef::toString",
+        "Qt6Qml!QQmlPrivate::AOTCompiledContext::getObjectLookup"
+      ]
+    },
+    {
+      "site": "DWrite!DWriteCreateFactory",
+      "bytes": 65552,
+      "liveBytes": 65552,
+      "count": 1,
+      "maxBytes": 65552,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "ucrtbase!o___stdio_common_vswprintf",
+        "DWrite!DWriteCreateFactory",
+        "DWrite!",
+        "DWrite!"
+      ]
+    },
+    {
+      "site": "Qt6Core!QMetaObjectBuilder::toMetaObject",
+      "bytes": 40816,
+      "liveBytes": 40816,
+      "count": 1,
+      "maxBytes": 40816,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Core!QMetaObjectBuilder::toMetaObject",
+        "Qt6Qml!QQmlType::index",
+        "Qt6Qml!QQmlType::createProxy",
+        "Qt6Qml!QQmlEnginePrivate::singletonInstance<QJSValue>"
+      ]
+    },
+    {
+      "site": "win32u!NtUserCreateWindowEx",
+      "bytes": 32872,
+      "liveBytes": 0,
+      "count": 2,
+      "maxBytes": 16436,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "USER32!CreateIconIndirect",
+        "USER32!CreateIconIndirect",
+        "USER32!TranslateAcceleratorA",
+        "USER32!TranslateAcceleratorA",
+        "USER32!TranslateAcceleratorA"
+      ]
+    },
+    {
+      "site": "Qt6Qml!QV4::IdentifierTable::sweep",
+      "bytes": 32792,
+      "liveBytes": 32792,
+      "count": 1,
+      "maxBytes": 32792,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Qml!QV4::IdentifierTable::sweep",
+        "Qt6Qml!QV4::MemoryManager::collectFromJSStack",
+        "Qt6Qml!QV4::GCStateMachine::transition",
+        "Qt6Qml!QV4::MemoryManager::onEventLoop"
+      ]
+    },
+    {
+      "site": "Qt6Core!QArrayData::allocate",
+      "bytes": 32768,
+      "liveBytes": 32768,
+      "count": 2,
+      "maxBytes": 16384,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "ucrtbase!malloc_base",
+        "Qt6Core!QArrayData::allocate",
+        "Qt6Core!QArrayData::allocate",
+        "Qt6Qml!QQmlJS::AST::JSVisitor::visit",
+        "Qt6Qml!QQmlMetaType::rawPropertyCacheForType"
+      ]
+    },
+    {
+      "site": "d3d9!Direct3DCreate9Ex",
+      "bytes": 21960,
+      "liveBytes": 0,
+      "count": 1,
+      "maxBytes": 21960,
+      "stack": [
+        "multipage_harness!memtrack::`anonymous namespace'::captureFrames",
+        "multipage_harness!memtrack::`anonymous namespace'::recordAllocation",
+        "multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap",
+        "KERNELBASE!LocalAlloc",
+        "d3d9!Direct3DCreate9Ex",
+        "d3d9!Direct3DCreate9",
+        "qwindows!qt_plugin_query_metadata_v2",
+        "qwindows!qt_plugin_query_metadata_v2"
+      ]
+    }
+  ]
+}

@@ -106,6 +106,11 @@ int main(int argc, char *argv[])
     const QCommandLineOption optAllocMin(QStringList() << QStringLiteral("alloc-min-bytes"),
         QStringLiteral("memtrack 记录阈值 (字节)"), QStringLiteral("bytes"),
         QStringLiteral("1048576"));
+    const QCommandLineOption optLeakRandom(QStringList() << QStringLiteral("leak-random"),
+        QStringLiteral("盲测模式: 用随机种子决定泄漏签名与量级 (>=0 启用)"),
+        QStringLiteral("seed"), QStringLiteral("-1"));
+    const QCommandLineOption optGroundTruth(QStringList() << QStringLiteral("ground-truth-out"),
+        QStringLiteral("盲测真值输出路径 (工具链不得读取)"), QStringLiteral("path"));
 
     parser.addOption(optScript);
     parser.addOption(optInterval);
@@ -117,6 +122,8 @@ int main(int argc, char *argv[])
     parser.addOption(optAllocTrace);
     parser.addOption(optAllocOut);
     parser.addOption(optAllocMin);
+    parser.addOption(optLeakRandom);
+    parser.addOption(optGroundTruth);
 
     QStringList cliArgs;
     cliArgs.reserve(argc);
@@ -152,11 +159,23 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     MultiPageApp harness(&engine);
 
+    if (parser.isSet(optLeakRandom) && parser.isSet(optLeak)) {
+        fprintf(stderr, "[multipage] --leak-random 与 --leak-mode 不能同时使用\n");
+        return 2;
+    }
+    const int randomSeed = parser.value(optLeakRandom).toInt();
+    if (parser.isSet(optLeakRandom) && randomSeed < 0) {
+        fprintf(stderr, "[multipage] --leak-random 需要一个 >= 0 的种子\n");
+        return 2;
+    }
+
     MultiPageApp::Options opts;
     opts.script = parser.value(optScript).split(QLatin1Char(','), Qt::SkipEmptyParts);
     opts.intervalMs = qMax(1, parser.value(optInterval).toInt());
     opts.leakMode = parser.value(optLeak);
     opts.reportPath = parser.value(optJson);
+    opts.randomSeed = randomSeed;
+    opts.groundTruthPath = parser.value(optGroundTruth);
     harness.setOptions(opts);
 
     engine.rootContext()->setContextProperty("navigation", &harness);

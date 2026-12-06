@@ -135,3 +135,16 @@ Testing/
 /results/chain/vad_*.json
 /results/chain/memtrack_*.json
 /results/chain/harness_*.json
+
+# 第三轮实测新增的忽略规则 (盲测)
+
+# 盲测的分配记录很大 (单轮 1~2 MB, 30+ 轮就是 40 MB+),
+# 可由 scripts/tools/10_blind_leak_test.py 完整复现;
+# 留档的是 report.md / report.json / 每轮 score.json / 真值 gt.json。
+/results/blind/seed*/tool/trace.json
+/results/blind/control/trace.json
+
+# 校准与冒烟阶段的中间产物
+/results/blind_calib/
+/results/blind_calib2/
+/results/blind_smoke/

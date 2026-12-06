@@ -210,6 +210,7 @@ Finish with:  memtrack_inject 28304 --stop
 | **Qt 运行库不在 exe 旁边 / PATH 里** | 进程以 `0xC0000135 STATUS_DLL_NOT_FOUND` **静默退出, 一行输出都没有** | 构建时用 `windeployqt` 把 Qt DLL + QML 模块部署到 `build\bin\`, 见 runbook 00 第 5.1 节 |
 | **windeployqt 不带 `--qmldir`** | 只创建空的 `qml\` 目录, 运行时报 `module "QtQuick.Controls" is not installed` | 加 `--qmldir src\multipage\qml`, 因为 QML 是编译进 qrc 的, 默认扫不到 import |
 | **PowerShell 读 UTF-8 文件用默认编码** | 中文全变乱码 | `Get-Content -Encoding UTF8`; Python 脚本里 `sys.stdout.reconfigure(encoding="utf-8")` |
+| **落盘线程在持锁状态下拷贝 vector** | **被测进程直接 abort(0xC0000409)** —— 拷贝 `std::vector` 要分配内存, 重入 hook, 同一线程第二次 lock 同一个 `std::mutex`, MSVC 抛 `std::system_error` (resource deadlock), terminate | 落盘期间置一个 `g_paused` 原子标志让 hook 跳过记录; 并且先 `reserve` 再 `assign`, 保证持锁期间不发生重新分配。这条只有跑得够久才会暴露: 之前的用例都在 5 秒的自动落盘周期之前就结束了 |
 
 ## 6. 本次预研的验证结果
 
@@ -226,6 +227,8 @@ Finish with:  memtrack_inject 28304 --stop
 | **符号化到"文件:行"（应用自身帧）** | **已实测** | memtrack 的 `resolve()` 本身已调用 `SymFromAddr` + `SymGetLineFromAddr64`, 本轮**实测确认能输出 文件:行**: `--alloc-trace` 静态模式 + `--leak-mode image` 16 步 + `--alloc-min-bytes 1048576`, 产出 `results\memtrack_file_line\memtrack.json`, 5 个分配点, 栈里 memtrack 自己的帧带 `"file":"D:\\test\\Shining_QT\\src\\tools\\memtrack\\memtrack.cpp","line":269`(以及 297 / 346)。**前提是 exe 同目录有 PDB** —— 本工程 harness 一直带 `/Zi /DEBUG`, PDB 与 exe 同目录, 所以直接命中 |
 | **符号化到"文件:行"（Qt 内部帧）** | **确认做不到** | `Qt6Gui!QImageData::create`(bytes 1,221,197,824 / liveBytes 1,073,741,824 / count 32)、`Qt6Core!QArrayData::allocate1`(bytes 268,435,456 / liveBytes 0 / count 16)只能到**函数名(导出表)** —— **Qt 官方包无 PDB**, 落不到文件:行。另有一条 `dbghelp!MakeSureDirectoryPathExists`(bytes 25,959,141 / liveBytes 0 / count 12), 属跟踪器自身开销 |
 | **etlstack 的符号化经验（可复用）** | **已实测** | `etlstack` 复用本工程原生 `symaddr.exe` 做符号化(`src\tools\etlstack\SymbolService.cs`): TraceEvent 自带解析器依赖 DIA(`msdia140.dll`), 本机 DIA 未注册 COM → 所有帧只有模块名; C# 直接 P/Invoke DbgHelp 也失败(`SymFromAddr` / `SymGetModuleInfo64` 一律返回 **87 = ERROR_INVALID_PARAMETER**)。详见 05 篇第 6 节 |
+
+| **盲测: 不知道答案时能不能定位未知泄漏** | **已实测** | `multipage_harness --leak-random <seed>` 让种子在进程内随机决定泄漏签名与量级, 真值写独立文件, 工具链看不到; 32 轮全部 PASS, 混淆矩阵为干净对角线。详见 `docs/blind-leak-verification.md` |
 
 **还没做的**:
 1. 覆盖**非 CRT 的分配路径**(自定义 operator new / 池分配 / DirectX 驱动内部分配)

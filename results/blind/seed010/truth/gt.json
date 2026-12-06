@@ -1,0 +1,22 @@
+{
+    "deterministicLeakBytes": 0,
+    "note": "真值文件。盲测期间 memtrack / analyze_alloc_trace.py 不得读取本文件; 只有事后评分脚本可以读。",
+    "params": {
+        "itemsPerView": 361,
+        "viewsPerRound": 1
+    },
+    "rounds": 8,
+    "schema": "multipage-blind/1",
+    "script": [
+        "home",
+        "list",
+        "gallery",
+        "heavy",
+        "home",
+        "list",
+        "gallery",
+        "heavy"
+    ],
+    "seed": 10,
+    "signature": "window"
+}

@@ -122,6 +122,12 @@ std::atomic<uint64_t> g_allocBytes{0};
 std::atomic<uint64_t> g_liveBytes{0};
 std::thread g_flushThread;
 std::atomic<bool> g_stopRequested{false};
+// 落盘期间暂停记录。落盘线程会自己分配内存(拷贝 vector、建字符串),
+// 如果这些分配被记录, 就会在"持有 g_mutex 的状态下"重入 hook, 同一线程
+// 第二次 lock 同一个 std::mutex -> MSVC 抛 std::system_error
+// (resource deadlock) -> terminate -> 被测进程以 0xC0000409 崩掉。
+// 详见 docs/windows-memory-investigation-report.md 的盲测实测记录。
+std::atomic<bool> g_paused{false};
 
 // 被改写的 IAT 槽位, 便于还原
 struct PatchedSlot
@@ -341,7 +347,7 @@ PVOID WINAPI hookRtlAllocateHeap(HANDLE heap, DWORD flags, SIZE_T size)
     InterlockedIncrement(&guard->depth);
     PVOID p = g_origRtlAllocateHeap(heap, flags, size);
     // depth == 1 表示这是最外层调用; 嵌套调用 (例如分配器内部再分配) 不记录
-    if (p && guard->depth == 1 && g_running.load())
+    if (p && guard->depth == 1 && g_running.load() && !g_paused.load())
         recordAllocation(reinterpret_cast<uint64_t>(p), size, KindHeap);
     InterlockedDecrement(&guard->depth);
     return p;
@@ -354,7 +360,7 @@ PVOID WINAPI hookRtlReAllocateHeap(HANDLE heap, DWORD flags, PVOID base, SIZE_T 
         return g_origRtlReAllocateHeap(heap, flags, base, size);
     InterlockedIncrement(&guard->depth);
     PVOID p = g_origRtlReAllocateHeap(heap, flags, base, size);
-    if (p && guard->depth == 1 && g_running.load()) {
+    if (p && guard->depth == 1 && g_running.load() && !g_paused.load()) {
         if (base)
             recordFree(reinterpret_cast<uint64_t>(base));
         recordAllocation(reinterpret_cast<uint64_t>(p), size, KindHeap);
@@ -368,7 +374,7 @@ BOOL WINAPI hookRtlFreeHeap(HANDLE heap, DWORD flags, PVOID base)
     GuardSlot *guard = acquireGuard();
     if (guard) {
         InterlockedIncrement(&guard->depth);
-        if (guard->depth == 1 && base && g_running.load())
+        if (guard->depth == 1 && base && g_running.load() && !g_paused.load())
             recordFree(reinterpret_cast<uint64_t>(base));
         InterlockedDecrement(&guard->depth);
     }
@@ -382,7 +388,7 @@ LPVOID WINAPI hookVirtualAlloc(LPVOID addr, SIZE_T size, DWORD type, DWORD prote
         return g_origVirtualAlloc(addr, size, type, protect);
     InterlockedIncrement(&guard->depth);
     LPVOID p = g_origVirtualAlloc(addr, size, type, protect);
-    if (p && guard->depth == 1 && g_running.load())
+    if (p && guard->depth == 1 && g_running.load() && !g_paused.load())
         recordAllocation(reinterpret_cast<uint64_t>(p), size, KindVirtual);
     InterlockedDecrement(&guard->depth);
     return p;
@@ -393,7 +399,7 @@ BOOL WINAPI hookVirtualFree(LPVOID addr, SIZE_T size, DWORD type)
     GuardSlot *guard = acquireGuard();
     if (guard) {
         InterlockedIncrement(&guard->depth);
-        if (guard->depth == 1 && addr && g_running.load())
+        if (guard->depth == 1 && addr && g_running.load() && !g_paused.load())
             recordFree(reinterpret_cast<uint64_t>(addr));
         InterlockedDecrement(&guard->depth);
     }
@@ -861,12 +867,24 @@ void dump(const std::string &path)
     if (path.empty())
         return;
 
+    // 落盘期间暂停记录 (原因见 g_paused 的注释)。用 RAII 保证任何出口都会恢复。
+    struct PauseGuard
+    {
+        std::atomic<bool> &flag;
+        explicit PauseGuard(std::atomic<bool> &f) : flag(f) { flag.store(true); }
+        ~PauseGuard() { flag.store(false); }
+    } pauseGuard(g_paused);
+
     std::vector<Record> records;
     std::vector<uint64_t> arena;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        records = g_records;
-        arena = g_frameArena;
+        // 先 reserve 再 assign: reserve 触发的分配因为 g_paused 已开不会被记录,
+        // 也就不会在持锁状态下重入 hook; assign 不会再次分配。
+        records.reserve(g_records.size());
+        arena.reserve(g_frameArena.size());
+        records.assign(g_records.begin(), g_records.end());
+        arena.assign(g_frameArena.begin(), g_frameArena.end());
     }
 
     Symbolizer symbolizer;

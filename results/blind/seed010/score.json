@@ -1,0 +1,142 @@
+{
+  "seed": 10,
+  "signature": "window",
+  "params": {
+    "itemsPerView": 361,
+    "viewsPerRound": 1
+  },
+  "rounds": 8,
+  "verdict": "PASS",
+  "checks": {
+    "C1_hit": {
+      "pass": true,
+      "detail": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 5.80 MB, 第 2 名)"
+    },
+    "C2_magnitude": {
+      "pass": true,
+      "detail": "实测存活 5.80 MB (下限 2.00 MB)"
+    },
+    "C3_discrimination": {
+      "pass": true,
+      "detail": "对照组同一模块+符号存活 2.93 MB, 本轮 5.80 MB"
+    },
+    "C4_rank": {
+      "pass": true,
+      "detail": "命中站点在工具结论里排第 2 (要求前 5)"
+    }
+  },
+  "matrix": {
+    "image": {
+      "matched": true,
+      "liveBytes": 0,
+      "rank": 14,
+      "site": "Qt6Gui!QImageData::create",
+      "frame": {
+        "module": "Qt6Gui",
+        "symbol": "QImageData::create",
+        "site": "Qt6Gui!QImageData::create"
+      },
+      "controlLiveBytes": 0,
+      "controlSite": "Qt6Gui!QImageData::create",
+      "ratio": null,
+      "magnitude_ok": false,
+      "discrimination_ok": true,
+      "rank_ok": false,
+      "hit": false,
+      "controlRatio": null
+    },
+    "component": {
+      "matched": false,
+      "liveBytes": 0,
+      "rank": null,
+      "site": "",
+      "frame": null,
+      "controlLiveBytes": 0,
+      "controlSite": "",
+      "ratio": null,
+      "magnitude_ok": false,
+      "discrimination_ok": false,
+      "rank_ok": false,
+      "hit": false,
+      "controlRatio": null
+    },
+    "object": {
+      "matched": true,
+      "liveBytes": 11878400,
+      "rank": 1,
+      "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+      "frame": {
+        "module": "Qt6Qml",
+        "symbol": "QQmlJS::Parser::reparseAsQualifiedId",
+        "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId"
+      },
+      "controlLiveBytes": 11943936,
+      "controlSite": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+      "ratio": null,
+      "magnitude_ok": true,
+      "discrimination_ok": false,
+      "rank_ok": true,
+      "hit": false,
+      "controlRatio": 0.995
+    },
+    "window": {
+      "matched": true,
+      "liveBytes": 6079552,
+      "rank": 2,
+      "site": "Qt6Gui!QEdidParser::parseEdidString",
+      "frame": {
+        "module": "Qt6Gui",
+        "symbol": "QEdidParser::parseEdidString",
+        "site": "Qt6Gui!QEdidParser::parseEdidString"
+      },
+      "controlLiveBytes": 3075328,
+      "controlSite": "Qt6Gui!QEdidParser::parseEdidString",
+      "ratio": null,
+      "magnitude_ok": true,
+      "discrimination_ok": true,
+      "rank_ok": true,
+      "hit": true,
+      "controlRatio": 1.977
+    }
+  },
+  "toolTopSites": [
+    {
+      "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+      "liveBytes": 11878400,
+      "count": 20
+    },
+    {
+      "site": "Qt6Gui!QEdidParser::parseEdidString",
+      "liveBytes": 6079552,
+      "count": 212
+    },
+    {
+      "site": "d3d11!",
+      "liveBytes": 641592,
+      "count": 34
+    },
+    {
+      "site": "Qt6Quick!QSGBatchRenderer::Renderer::map",
+      "liveBytes": 294912,
+      "count": 2
+    },
+    {
+      "site": "Qt6Qml!QV4::Heap::InternalClass::changeVTableImpl",
+      "liveBytes": 114928,
+      "count": 3
+    }
+  ],
+  "toolTotals": {
+    "records": 544,
+    "allocBytes": 268219365,
+    "liveBytes": 19418970,
+    "dropped": 0
+  },
+  "controlTotals": {
+    "records": 264,
+    "allocBytes": 228621641,
+    "liveBytes": 15967338,
+    "dropped": 0
+  },
+  "blindCheckProblems": []
+}

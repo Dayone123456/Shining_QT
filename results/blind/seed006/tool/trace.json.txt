@@ -1,0 +1,146 @@
+==== memtrack 分配归因摘要 ====
+记录条数: 280  总分配: 418.52 MB  仍存活: 215.67 MB  丢弃: 0
+阈值: >= 16.0 KB
+符号化: 已启用
+
+---- 按调用点汇总 (按分配总量) ----
+[270.31 MB / 存活 200.00 MB / 16 次] Qt6Gui!QImageData::create
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9E6F5B15  Qt6Gui!QImageData::create
+      0x7FFC9E6F4D0C  Qt6Gui!QImage::copy
+[129.15 MB / 存活 16.0 KB / 64 次] Qt6Core!QArrayData::allocate1
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9DD67AC3  Qt6Core!QArrayData::allocate1
+      0x7FFC9DCFD1AB  Qt6Core!QByteArray::QByteArray
+[11.39 MB / 存活 11.39 MB / 21 次] Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3D20D  multipage_harness!memtrack::`anonymous namespace'::hookVirtualAlloc
+      0x7FFC9E4E1029  Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId
+      0x7FFC9E28FAD0  Qt6Qml!QQmlEnginePrivate::_qt_property_translationLanguage_offset
+      0x7FFC9E287DEF  Qt6Qml!QV4::ExecutionEngine::ExecutionEngine
+[3.52 MB / 存活 3.38 MB / 106 次] Qt6Gui!QEdidParser::parseEdidString
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9ED1454B  Qt6Gui!QEdidParser::parseEdidString
+      0x7FFC9EA71E23  Qt6Gui!QWindowsThemeCache::themeName
+[1.72 MB / 存活 0 B / 38 次] Qt6Core!QArrayData::reallocateUnaligned
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3D125  multipage_harness!memtrack::`anonymous namespace'::hookRtlReAllocateHeap
+      0x7FFDD43418B5  ucrtbase!realloc_base
+      0x7FFC9DD67FAD  Qt6Core!QArrayData::reallocateUnaligned
+      0x7FF678B2A19F  multipage_harness!QArrayDataPointer<mem::RegionInfo>::reallocateAndGrow
+[741.1 KB / 存活 0 B / 4 次] d3d9!
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD395A3D9  KERNELBASE!LocalAlloc
+      0x7FFD496CA362  d3d9!
+      0x7FFD496CB048  d3d9!
+[612.1 KB / 存活 0 B / 1 次] Qt6Gui!QWindowsDirectWriteFontDatabase::populateFontDatabase
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD3F71DF4  gdi32full!EnumFontFamiliesExW
+      0x7FFDD3F71D12  gdi32full!EnumFontFamiliesExW
+      0x7FFC9EB597B2  Qt6Gui!QWindowsDirectWriteFontDatabase::populateFontDatabase
+[288.0 KB / 存活 288.0 KB / 2 次] Qt6Quick!QSGBatchRenderer::Renderer::map
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3D125  multipage_harness!memtrack::`anonymous namespace'::hookRtlReAllocateHeap
+      0x7FFDD43418B5  ucrtbase!realloc_base
+      0x7FFCAA75ECA9  Qt6Quick!QSGBatchRenderer::Renderer::map
+      0x7FFCAA76C400  Qt6Quick!QSGBatchRenderer::Renderer::uploadBatch
+[168.0 KB / 存活 168.0 KB / 3 次] Qt6Qml!QQmlJavaScriptExpression::~QQmlJavaScriptExpression
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9E3EA1F5  Qt6Qml!QQmlJavaScriptExpression::~QQmlJavaScriptExpression
+      0x7FFC9E3EAA99  Qt6Qml!QQmlPropertyCapture::captureNonBindableProperty
+[112.2 KB / 存活 112.2 KB / 3 次] Qt6Qml!QV4::Heap::InternalClass::changeVTableImpl
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9E2BEA0B  Qt6Qml!QV4::Heap::InternalClass::changeVTableImpl
+      0x7FFC9E2BD754  Qt6Qml!QV4::IdentifierTable::sweep
+[112.0 KB / 存活 0 B / 7 次] urlmon!GetZoneFromAlternateDataStreamEx
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD396F0A1  KERNELBASE!GetVolumeNameForVolumeMountPointW
+      0x7FFDB81A4F3D  urlmon!GetZoneFromAlternateDataStreamEx
+      0x7FFDB81A4DAA  urlmon!GetZoneFromAlternateDataStreamEx
+[96.1 KB / 存活 32.0 KB / 4 次] Qt6Qml!QV4::IdentifierTable::addEntry
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9E2BA589  Qt6Qml!QV4::IdentifierTable::addEntry
+      0x7FFC9E2BAA8D  Qt6Qml!QV4::IdentifierTable::asPropertyKeyImpl
+[72.0 KB / 存活 72.0 KB / 1 次] Qt6Qml!QQmlJavaScriptExpression::allocatePropertyChangeTrigger
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9E3EA340  Qt6Qml!QQmlJavaScriptExpression::allocatePropertyChangeTrigger
+      0x7FFC9E3EA43F  Qt6Qml!QQmlPropertyCapture::captureBindableProperty
+[69.6 KB / 存活 69.6 KB / 2 次] d3d11!
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDCEF93384  d3d11!
+      0x7FFDCEFB6ED9  d3d11!D3D11CoreCreateLayeredDevice
+      0x7FFDCF02BF8B  d3d11!D3DPerformance_SetMarker
+[64.0 KB / 存活 64.0 KB / 1 次] DWrite!DWriteCreateFactory
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFDD431AC35  ucrtbase!o___stdio_common_vswprintf
+      0x7FFDCEE28453  DWrite!DWriteCreateFactory
+[39.9 KB / 存活 39.9 KB / 1 次] Qt6Core!QMetaObjectBuilder::toMetaObject
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9DC82781  Qt6Core!QMetaObjectBuilder::toMetaObject
+      0x7FFC9E44F75C  Qt6Qml!QQmlType::index
+[32.1 KB / 存活 0 B / 2 次] win32u!NtUserCreateWindowEx
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD4705CC5  USER32!CreateIconIndirect
+      0x7FFDD4704DC0  USER32!CreateIconIndirect
+      0x7FFDD474793E  USER32!TranslateAcceleratorA
+[32.0 KB / 存活 32.0 KB / 1 次] Qt6Qml!QV4::IdentifierTable::sweep
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9E2BB37B  Qt6Qml!QV4::IdentifierTable::sweep
+      0x7FFC9E368065  Qt6Qml!QV4::MemoryManager::collectFromJSStack
+[32.0 KB / 存活 32.0 KB / 2 次] Qt6Core!QArrayData::allocate
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD43150D9  ucrtbase!malloc_base
+      0x7FFC9DD67DCF  Qt6Core!QArrayData::allocate
+      0x7FFC9DD67C8B  Qt6Core!QArrayData::allocate
+[21.4 KB / 存活 0 B / 1 次] d3d9!Direct3DCreate9Ex
+      0x7FF678B39A79  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF678B3ECE4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF678B3CF90  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FFDD395A3D9  KERNELBASE!LocalAlloc
+      0x7FFD4974D539  d3d9!Direct3DCreate9Ex
+      0x7FFD4974D3FE  d3d9!Direct3DCreate9

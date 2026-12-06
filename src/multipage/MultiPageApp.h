@@ -11,10 +11,17 @@
 //   object   —— 每次切页实例化一个页面对象但不销毁 (QML 对象树泄漏)
 //   window   —— 每次切页新建一个自带私有引擎的 QQuickView (每页一个引擎)
 //
+// 盲测模式 (--leak-random <seed>):
+//   泄漏签名和量级不再由命令行指定, 而是���随机种子在进程内派生;
+//   真值写到 --ground-truth-out 指定的独立文件, 工具链 (memtrack /
+//   analyze_alloc_trace.py) 不得读取该文件 —— 这样"工具能不能在不知道答案的
+//   前提下把泄漏找出来"才是可验证的, 而不是复核已知答案。
+//
 // 用法: engine.load("qrc:/src/multipage/qml/Main.qml"), 然后调用 navigate(page)
 // ---------------------------------------------------------------------------
 
 #include <QImage>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QQmlComponent>
@@ -41,6 +48,20 @@ public:
         int leakRounds = 0;             // 每一步都制造一次泄漏
         QString reportPath;
         int warmupMs = 300;
+
+        // ---- 盲测模式 ----
+        int randomSeed = -1;            // >= 0 表示启用盲测: 签名与量级由种子派生
+        QString groundTruthPath;        // 真值输出路径 (工具链不可见)
+    };
+
+    // 随机派生出来的泄漏计划。派生过程是确定性的: 同一个 seed 永远得到同一个计划,
+    // 这样事后可以用 seed 复现, 但工具链在运行过程中拿不到它。
+    struct LeakPlan
+    {
+        QString signature;              // image / component / object / window
+        int paramA = 0;                 // image: 宽; component: 元素个数; object/window: 每轮实例数
+        int paramB = 0;                 // image: 高
+        qint64 deterministicBytes = 0;  // 可精确算出的注入字节数 (0 = 不可预知)
     };
 
     explicit MultiPageApp(QQmlEngine *engine, QObject *parent = nullptr);
@@ -67,6 +88,11 @@ private:
     QUrl pageUrl(const QString &pageName) const;
     QQmlComponent *componentFor(const QString &pageName);
     void writeReport();
+    void writeGroundTruth();
+
+    // 盲测辅助
+    LeakPlan deriveLeakPlan(int seed) const;
+    QString effectiveSignature() const;
 
     QQmlEngine *m_engine = nullptr;
     QObject *m_stack = nullptr;
@@ -85,4 +111,8 @@ private:
     QStringList m_componentCache;      // 正常模式下缓存组件 (正确的做法)
     QTimer m_timer;
     bool m_finished = false;
+
+    // 盲测状态
+    bool m_blind = false;
+    LeakPlan m_leakPlan;
 };
