@@ -259,39 +259,50 @@ procmon64.exe /Terminate
 
 ## 6. 本次预研的验证结果
 
-### ✅【已实测】—— 本机（2026-12-06，非管理员）
+### ✅【已实测】—— 本轮（2026-12-06，管理员）
+
+> 第 2 节"本机现状"是上一轮非管理员环境下的只读核实结果, 本轮已变(管理员权限, 并已安装 Debugging Tools for Windows)。
+> 本轮新增的行标 **（本轮）**。
 
 | 验证项 | 方法 | 结果 |
 | --- | --- | --- |
 | `appverif.exe` 是否存在及路径 | `Get-Command appverif.exe` | ✅ `C:\Windows\system32\appverif.exe` |
 | 文件版本 | `Get-Item ... .VersionInfo` | ✅ `FileVersion 10.0.26100.9457 (WinBuild.160101.0800)` |
 | `appverifier.exe` 是否存在 | `Get-Command appverifier.exe` | ❌ 不存在（文件名本身错误） |
-| 非管理员下能否运行 | `appverif.exe /?` | ❌ 报 “The requested operation requires elevation”（与既有方案文档 A7 一致） |
-| 管理员权限 | `WindowsPrincipal.IsInRole(Administrator)` | ❌ False |
+| 非管理员下能否运行（上一轮） | `appverif.exe /?` | ❌ 报 “The requested operation requires elevation”（与既有方案文档 A7 一致） |
+| 管理员权限（上一轮） | `WindowsPrincipal.IsInRole(Administrator)` | ❌ False；**本轮已是管理员** |
 | ProcMon / Process Explorer / VMMap | `Get-Command` | ❌ 三者均不存在 |
 | 封装脚本的动词用法 | 读 `06_appverifier_pmm.ps1` 源码 | ✅ 使用 `-enable <LAYERS> -for <exe>` / `-disable <LAYERS> -for <exe>` / `-query Heaps -for <exe>` / `/verify <exe>`，与官方语法一致 |
 | 封装脚本的 ProcMon 命令 | 读脚本源码 | ✅ `/AcceptEula /Quiet /Minimized /BackingFile <pmc>` + `/Terminate` |
+| **启用 Heaps 层（本轮）** | `appverif.exe -enable Heaps -for <exe>` | ✅ **rc=0** |
+| **查询当前设置（本轮）** | `appverif.exe -query Heaps -for <exe>` | ✅ 显示 `Test [Heaps] enabled. Full = true, Traces = true` |
+| **验证层是否真的加载（本轮）** | cdb 下跑目标程序 | ✅ `AVRF: heapbug.exe: pid 0x83C8: flags 0x80000001: application verifier enabled` |
+| **越界写是否真的中断到调试器（本轮）** | cdb 下跑 heapbug `overflow` | ✅ **已复现**: `Access violation - code c0000005` + 栈帧 `heapbug!do_overflow+0x68` |
+| **重复释放（本轮）** | cdb 下跑 heapbug `doublefree` | ✅ `VERIFIER STOP 0000000000000007: Heap block already freed. This verifier stop is not continuable. Process will be terminated` + 栈 `vrfcore!VerifierStopMessageEx+0x858` → `verifier!VerifierStopMessage+0xbc` |
+| **导出 XML 日志（本轮）** | `appverif -export log -for <exe> -with To=<xml>` | ⚠️ 命令可用, 但本次因弹窗被强杀, 只写出 **204 字节空壳** → XML 内容结构**仍未实测** |
+| **清理（本轮）** | `appverif -disable Heaps -for <exe>` | ✅ 正常 |
+| **堆违规触发器（本轮）** | `src\tools\heapbug\heapbug.cpp` | ✅ 新增, 模式 `overflow` / `doublefree` / `uaf` / `leak` / `loop <ms>` / `--list`, 已接入 CMakeLists(`/MT` 静态 CRT、`/utf-8 /W4 /permissive- /Zi` + `/DEBUG`)。**坑**: 必须用 `GetProcessHeap()` 的**默认进程堆**, `HeapCreate` 私有堆 AppVerifier 不覆盖; 另一个坑是漏 `#include <stdlib.h>` 导致 `atoi` 未声明、编译失败, 跑起来的还是旧二进制 |
+
+证据: `results\appverifier\{av_overflow.txt, av_doublefree.txt, avlog.xml}`
 
 ### 📄【依据官方文档，未在本机实测】
 
-- `appverif -enable Heaps Locks -for <exe>` 的实际输出与生效行为。
-- `appverif -query Heaps -for <exe>` 的输出排版。
-- `appverif /n <exe>` 的清理效果（IFEO 项是否消失）。
+- `appverif -enable Heaps Locks -for <exe>` 的**多验证层一次性启用**行为（本轮只测了单个 `Heaps`）。
+- `appverif /n <exe>` 的清理效果（IFEO 项是否消失）—— 本轮用的是 `-disable Heaps -for <exe>`。
 - `appverif /verify <exe> /faults 50000 1000 d3d9.dll` 的故障注入效果。
 - `appverif -configure STOP ... -for <exe>` 的 STOP 行为配置。
 - `%USERPROFILE%\AppVerifierLogs` 下二进制日志的实际结构与转 XML 的命令行开关。
 - **完整验证层清单**（官方正文点名 Basics / Heaps / Locks / LuaPriv / Low Resource Simulation；完整清单需 `appverif.exe /?`）。
 - ProcMon 的 VirtualAlloc 事件过滤与调用栈显示效果。
 
-### ⚠️【仍需在有管理员权限的机器上验证】
+### ⚠️【仍需…验证】
 
 1. `appverif.exe /?` 的**完整输出** → 补齐验证层清单与 XML 转换开关（参考文档 B11 / B12 至今未核实）。
-2. `appverif -enable Heaps Locks -for <exe>` 是否写进 IFEO，且**重启目标程序后**才生效。
-3. 在调试器下跑 Qt/QML 目标程序，确认越界写是否真的中断到调试器，并记录断点处的 `kb` 栈。
-4. Full Page Heap 下的**内存放大倍率**实测（官方只说“显著放大”，没给数字）→ 1 GB 级进程能不能跑得起来。
-5. `appverif /n <exe>` 之后，确认 IFEO 里该目标的项被彻底移除。
-6. ProcMon 采到的 VirtualAlloc 事件里，调用栈能否在本工程符号下解析成函数名。
-7. AppVerifier 与第 08 篇 `gflags` 页堆的**结论一致性**（同一个越界 bug，两套工具是否都报出来）。
+2. **在 Qt/QML 目标程序上**跑同样的验证（本轮用的是本工程的 `heapbug.exe` 小程序, 不是 Qt/QML 主程序）。
+3. Full Page Heap 下的**内存放大倍率**实测（官方只说“显著放大”，没给数字）→ 1 GB 级进程能不能跑得起来。
+4. `-disable Heaps -for <exe>` / `appverif /n <exe>` 之后，确认 IFEO 里该目标的项被彻底移除。
+5. ProcMon 采到的 VirtualAlloc 事件里，调用栈能否在本工程符号下解析成函数名。
+6. AppVerifier 与第 08 篇 `gflags` 页堆的**结论一致性**（同一个越界 bug，两套工具是否都报出来）—— 本轮两边各自复现了越界与重复释放, 但**没有做逐条对照**。
 
 ---
 

@@ -253,3 +253,31 @@ Qt6Gui!QImageData::create。如果这一步在你的离线机上跑不通, 后�
 > ```
 >
 > 本机实测: 这样还能跑通(退出码 0), 说明 Qt 运行库已经部署到 `build\bin\` 了。
+
+### 6.1 本轮新增的离线前置(2026-12-06 管理员实测)
+
+上面的自检清单覆盖的是"自研工具 + 第三方工具"。本轮补上三样**必须提前准备**的东西:
+
+| 新增前置 | 版本 / 校验 | 落地位置 | 为什么必须有 |
+|---|---|---|---|
+| **Debugging Tools for Windows** | `winsdksetup.exe` 版本 10.1.22621.755, sha256 `73FE3CC0E50D946D0C0A83A1424111E60DEE23F0803E305A8974A963B58290C0`, 下载自 `https://go.microsoft.com/fwlink/?linkid=2196241` | 静默安装 `winsdksetup.exe /q /features OptionId.WindowsDesktopDebuggers /ceip off /norestart` → **rc=0**; 落地 `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\` | 01 / 02 / 04 / 05 / 06 / 08 篇的 `cdb` / `umdh` / `gflags` / `symchk` 全部靠它 |
+| **私有 .NET 8 SDK** | `dotnet-install.ps1 -Channel 8.0 -InstallDir tools\thirdparty\dotnet` → **8.0.428** | `tools\thirdparty\dotnet\`(私有目录, 不装进系统) | `etlstack`(离线 ETL 栈聚合器)必须跑在 **.NET 8** 上: TraceEvent 在 .NET Framework 4.8 上加载会缺 `System.Memory` 4.0.1.2 / `System.Text.Json` 8.0.0.0 |
+| **`build\bin\symaddr.exe`** | 本工程自研工具 | `build\bin\symaddr.exe` | `etlstack` 复用它做符号化(见 05 篇), 它不在就解析不出函数名, 更落不到 文件:行 |
+
+装完后确认:
+
+```powershell
+# Debugging Tools: 这几个工具应该在同一目录下
+Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\' -Filter *.exe |
+  Where-Object { $_.Name -in 'cdb.exe','kd.exe','ntsd.exe','windbg.exe','symchk.exe','umdh.exe','gflags.exe' } |
+  Select-Object -ExpandProperty Name
+
+# 私有 .NET 8
+& tools\thirdparty\dotnet\dotnet.exe --version
+
+# etlstack 的符号化依赖
+Test-Path .\build\bin\symaddr.exe
+```
+
+> `gflags.exe` 在 `Debuggers\x64\gflags.exe`(与其它工具同目录), 32 位 `umdh.exe` 在 `Debuggers\x86`。
+> 离线脚本的 `Find-Tool` 仍要同时搜 `Debuggers\x64\gflags\` 子目录(部分 Windows SDK 版本把 gflags 放在那里)。

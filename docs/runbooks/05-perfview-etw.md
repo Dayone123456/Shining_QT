@@ -341,7 +341,10 @@ tracefmt.exe C:\out\valloc.etl -p C:\out\TMF -o C:\out\valloc.txt
 
 ## 6. 本次预研的验证结果
 
-### ✅【已实测】—— 本机（2026-12-06，非管理员）
+### ✅【已实测】—— 本轮（2026-12-06，管理员）
+
+> 第 2 节"本机现状"是上一轮非管理员环境下的只读核实结果, 本轮已变（管理员权限）。
+> 本轮新增的行标 **（本轮）**。
 
 | 验证项 | 方法 | 结果 |
 | --- | --- | --- |
@@ -361,26 +364,76 @@ tracefmt.exe C:\out\valloc.etl -p C:\out\TMF -o C:\out\valloc.txt
 | `& PerfView.exe` 是否会等待 | 同上 | ❌ GUI 子系统程序，**立刻返回**，`$LASTEXITCODE` 为空 → 必须 `Start-Process -Wait` |
 | ETL 落在哪里 | 看日志的 `[Kernel Log: ...]` / `[User mode Log: ...]` | ✅ 落在**工作目录**，文件名 `PerfViewData.etl.zip`（`/LogFile:` 收的是文本日志） |
 | 封装脚本的命令拼装 | 读 `05_perfview_etw.ps1` 源码 | ✅ 拼出 `/LogFile:` / `/AcceptEula` / `/MaxCollectSec:` / `/KernelEvents:` + `run <exe>` |
+| **WPR 完整采集（本轮）** | 管理员下 `wpr -start VirtualAllocation -filemode` → 跑 harness(leak-mode=image, 16 步) → `wpr -stop` | ✅ 起会话 **返回 0**(上一轮非管理员被拒 0x80070005 / 0xc5585011); 落盘 **110 MB ETL**(`results\wpr_admin\valloc.etl`, 115,343,360 字节) |
+| **tracerpt 转 CSV（本轮）** | `tracerpt valloc.etl -o valloc.csv -of CSV` | ✅ **315.4 MB / 693,576 行 / 14.7 秒**; 事件名 Top: PageFault 219,354、`{b3e675d7-...}` 209,946(经典 Windows Kernel Trace Provider)、StackWalk 60,645 等 |
+| **现代内核内存事件解不开（本轮）** | 看 tracerpt 输出的 User Data | ⚠️ 经典 `MemAlloc`/`MemFree` **不产生**; `Microsoft-Windows-Kernel-Memory`(GUID `{a669021c-c450-4609-a035-5af59af4df18}`)事件 User Data **只剩 `DataSize=N`**, tracerpt / tracefmt **解不开字段与栈** |
+
+### 本轮新增：`etlstack` —— 离线 ETL 栈聚合器（本篇的核心产出）
+
+**结论先说**: **按栈聚合必须用 WPA / PerfView GUI, 或自研 `etlstack`**。
+`tracerpt` / `tracefmt` 在现代 Windows 上**解不开内核内存事件的字段与栈**, 只能当事件清单用。
+
+- 位置: `src\tools\etlstack\{etlstack.csproj, Program.cs}`, 用 **TraceEvent 3.1.21**, 目标 **net8.0**
+- .NET 8 SDK 用 `dotnet-install.ps1 -Channel 8.0 -InstallDir tools\thirdparty\dotnet` 装在**私有目录**(8.0.428), 不污染系统
+  - ⚠️ TraceEvent 在 **.NET Framework 4.8** 上加载会缺 `System.Memory` 4.0.1.2 / `System.Text.Json` 8.0.0.0 → **必须在 .NET 8 上跑**
+- 参数: `--min-bytes N --top N --pid N --proc NAME --frames N --md F --json F --symbol-dir DIR --source --list-events`
+- 证据: `results\wpr_admin\valloc.etl`
+
+**实测结果（对上面那份 110 MB ETL）**:
+
+| 指标 | 结果 |
+|---|---|
+| 事件总数 | 590,448 |
+| 有调用栈 | True |
+| 命中分配 | 557 次 / 617.32 GB |
+| **调用栈解析率** | **100%** |
+| 与 memtrack 交叉验证 | `multipage_harness` 的 **1.00 GB / 16 次 / 单次 64.07 MB** —— **完全吻合** |
+| 栈里的模块 | `qt6gui!` / `multipage_harness!` / `ucrtbase!` 等真实模块 |
+| 系统模块 | `ntoskrnl!` 等**只有模块名没有函数名**(系统 PDB 不在本地缓存) |
+| 产出的"文件:行" | `multipage_harness!MultiPageApp::runNextStep  (D:\test\Shining_QT\src\multipage\MultiPageApp.cpp:178)` |
+
+**TraceEvent 3.1.21 的 API 摸坑（本轮实测）**:
+
+| 想做的事 | 实际情况 |
+|---|---|
+| 打开 ETL | `TraceLog.OpenOrConvert(etl, null)`(**不是** `CreateFromETL`, 那是 `Analysis.TraceLog` 上的) |
+| 找现成的 ETL 读取器 | `ETLReader` / `MemoryTraceDataParser` **不存在** |
+| 取栈 | 扩展方法 `e.CallStack()` 返回 `TraceCallStack`, 沿 `.Caller` 链遍历(**没有** `FrameCount` / 索引器) |
+| 取函数名 | `TraceCallStack.CodeAddress` → `.ModuleName` / `.FullMethodName`(`TraceMethod` **没有** `Name`) |
+| 取源码行 | `ca.GetSourceLine(symbolReader)` → `SourceLocation.SourceFile.GetSourceFile(false)` + `.LineNumber` |
+| 建符号读取器 | `SymbolReader(TextWriter log, string nt_symbol_path, DelegatingHandler)` —— **log 不能传 null**, 否则 `Value cannot be null. (Parameter 'writer')` |
+| 取原始值 | `e.PayloadValue(int)`; `e.PayloadNames` 是 `string[]` |
+| **事件名匹配** | WPR 的分配事件名是 **`VirtualMem/Alloc`**(不是 `VirtualAlloc`), 大小字段是 **`Length`**(不是 `Size`) |
+| 模块信息 | `TraceModuleFile` 有 `FilePath` / `ImageBase` / `PdbName`; `TraceCodeAddress.Address` 是 **UInt64** |
+
+**符号解析的关键结论（本轮实测）**:
+
+- TraceEvent 自带的符号解析器在 .NET 8 上依赖 **DIA(`msdia140.dll`)**, 本机 DIA 未注册 COM → 所有帧**只有模块名**。
+- C# 直接 P/Invoke DbgHelp 也**实测失败**: `SymFromAddr` / `SymGetModuleInfo64` 一律返回 **87 = ERROR_INVALID_PARAMETER**(`SizeOfStruct` 从 4 到 20 全试过)。
+- **最终方案**: `etlstack` 复用本工程**已验证可用的原生 `symaddr.exe`** 做符号化(`src\tools\etlstack\SymbolService.cs`), 按模块批量调用。
+  - ETL 地址属于**被跟踪进程**的地址空间, 要做 RVA 映射: `rva = 跟踪进程地址 - 跟踪进程镜像基址`
+  - ETLX 里的 ImageBase/Address 是 64 位**无符号**语义; 高地址模块(`0xFFFFF8029A600000`)在有符号解释下是负数 → 相减**必须用 `ulong`**
+  - 无本地 PDB 时 DbgHelp 回退到"最近的导出符号", **位移很大、函数名是错的** → 已用位移阈值(`>0x40` 且无 文件:行)判定并降级显示为 `模块![?无本地PDB, 仅导出符号, 位移 +0xNNN]`, **不把错名字当事实**
+  - 性能: 逐帧调 symaddr **23.5 秒** → 改成第一遍收集所有 `(模块, RVA)`、按模块批量预载后 **3.6 秒**, 结果一致
 
 ### 📄【依据官方文档，未在本机实测】
 
-- `wpr -start VirtualAllocation -filemode` 采到数据后的 ETL 内容结构。
-- `wpr -stop` / `-merge` / `-compress` / `-skipPdbGen` 的实际行为与耗时。
+- `wpr -merge` / `-compress` / `-skipPdbGen` 的实际行为与耗时（本轮只用到 `-stop`, 其余未试）。
 - 自定义 .wprp 的 `SystemProviderId` 上带 `ProcessId` 属性的进程过滤写法（官方《Recording Profile XML Reference》正文未逐字核对）。
 - `Microsoft-Windows-Kernel-Memory` manifest provider 的精确事件语义（需 `wpr -providers` 现场确认）。
 - `tracelog.exe` / `tracefmt.exe` 的完整参数集（微软 Learn 无独立命令参考页）。
 - **PerfView 全部命令行开关的实际拼写**（PerfView 已安装并采集跑通，但只有 `/LogFile` / `/AcceptEula` / `/MaxCollectSec` / `/KernelEvents` / `run` 这几个被实测过；部分开关在当前源码中检索不到）。
 - WPA `Memory > VirtualAlloc Commit LifeTimes` 图在实际 ETL 上的呈现。
 
-### ⚠️【仍需在有管理员权限的机器上验证】
+### ⚠️【仍需…验证】
 
-1. `wpr -start VirtualAllocation -filemode` 能否成功起内核会话（这是本篇所有后续步骤的前提）。
-2. 采集到的 ETL 在 WPA 里，`Memory > VirtualAlloc Commit LifeTimes` 的 Stack 列**是否真的有栈**（若为空，回到自定义 profile 的 `<Stack>` 元素或改用官方 profile）。
-3. `tracefmt` 导出的 CSV 里，VirtualAlloc 事件的 **Stack 列**能否被外部脚本聚合（本工程判定阈值：单一栈指纹占比 > 30% → 可归因到单一模块）。
-4. PerfView 在目标机上的 `/ ?` 完整输出，确认 `/OSHeapProcess` / `/DataFile` / `/FocusProcess` 的实际拼写。
-5. PerfView 的**禁联网取符号**方式（官方开关名 `/NoDownloadSymbols` 未核实），否则离线机会卡在符号下载上。
-6. PerfView GUI 的 **Memory → VirtualAlloc 图**里，栈聚合结果与 WPA 的 `Impacting Size` 是否一致（交叉验证两个工具的结论）。
-7. ETW 栈的申请总量与 `memvad` 抓到的地址区间增长量的**定量对照**（本工程判定阈值：进程增量 / 系统增量 > 0.8 → 进程内问题）。
+1. 采集到的 ETL 在 WPA 里，`Memory > VirtualAlloc Commit LifeTimes` 的 Stack 列**是否真的有栈**（本轮用 `etlstack` 确认 ETL 里确实带栈，但 **WPA 图形化这一路仍未跑过**）。
+2. `tracefmt` 导出的 CSV 里，VirtualAlloc 事件的 **Stack 列**能否被外部脚本聚合 —— 本轮实测**解不开**（User Data 只剩 `DataSize=N`）, 这条路线的结论是"不可行", 不是"待验证"。
+3. PerfView 在目标机上的 `/ ?` 完整输出，确认 `/OSHeapProcess` / `/DataFile` / `/FocusProcess` 的实际拼写。
+4. PerfView 的**禁联网取符号**方式（官方开关名 `/NoDownloadSymbols` 未核实），否则离线机会卡在符号下载上。
+5. PerfView GUI 的 **Memory → VirtualAlloc 图**里，栈聚合结果与 `etlstack` / WPA 的 `Impacting Size` 是否一致（交叉验证三个工具的结论）。
+6. ETW 栈的申请总量与 `memvad` 抓到的地址区间增长量的**定量对照**（本工程判定阈值：进程增量 / 系统增量 > 0.8 → 进程内问题）。
+7. 系统 PDB 补齐后，`ntoskrnl!` 等系统帧能否解析出函数名（当前只能到模块名）。
 
 ---
 

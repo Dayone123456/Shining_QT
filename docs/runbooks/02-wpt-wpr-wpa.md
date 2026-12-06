@@ -174,14 +174,18 @@ CSV 是**逐事件平铺表**, 没有自动聚合。要自己按 Stack 列 group
 | tracerpt / tracefmt 语法 | **已实测** | `tracerpt -?` 与 `tracefmt -?` 的帮助输出已完整抓取, 语法已按实际输出写进脚本 |
 | tracelog / tracefmt 位置 | **已实测** | `C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\` |
 | WPRP XML 结构 | 依据官方文档 + 本机导出 | 内置 profile 的真实 XML 已用 `wpr -exportprofile VirtualAllocation` 在本机导出确认 |
-| 完整采集 + ETL 解析 | **无法在本机验证** | 非管理员, `wpr -start` 被系统拒绝 |
-| WPA 图形化分析 | **无法在本机验证** | 未安装 WPA |
+| **WPR 完整采集（本轮）** | ✅ 已实测 | `wpr -start VirtualAllocation -filemode` **返回 0**(上一轮非管理员被拒 0x80070005 / 0xc5585011); 采集期间跑 harness(leak-mode=image, 16 步), `wpr -stop` 成功 → **110 MB ETL**(`results\wpr_admin\valloc.etl`, 115,343,360 字节) |
+| **tracerpt 转 CSV（本轮）** | ✅ 已实测 | **315.4 MB / 693,576 行 / 14.7 秒**; 事件名 Top: PageFault 219,354、`{b3e675d7-...}` 209,946(经典 Windows Kernel Trace Provider)、StackWalk 60,645 等 |
+| **现代内核内存事件解不开（本轮）** | ⚠️ 已实测(坑) | 经典 `MemAlloc`/`MemFree` **不产生**; `Microsoft-Windows-Kernel-Memory`(GUID `{a669021c-c450-4609-a035-5af59af4df18}`)事件 User Data **只剩 `DataSize=N`**, tracerpt / tracefmt **解不开字段与栈** → **按栈聚合不能靠 tracerpt** |
+| **etlstack 离线栈聚合（本轮，本篇核心产出）** | ✅ 已实测 | 110 MB ETL → 590,448 事件、有调用栈 True、命中分配 557 次 / 617.32 GB、**调用栈解析率 100%**; `multipage_harness` 的 **1.00 GB / 16 次 / 单次 64.07 MB** 与 memtrack **完全吻合**; 栈里有 `qt6gui!` / `multipage_harness!` / `ucrtbase!` 等真实模块, `ntoskrnl!` 等系统模块**只有模块名没有函数名**(系统 PDB 不在本地缓存); 产出 `multipage_harness!MultiPageApp::runNextStep  (D:\test\Shining_QT\src\multipage\MultiPageApp.cpp:178)` —— **这就是"文件:行"** |
+| WPA 图形化分析 | 📄 依据官方文档, 未实测 | 本机仍未安装 WPA; 图形化的"按栈聚合"这一条**没有验证过** |
+
+> `etlstack` 的用法、TraceEvent 3.1.21 的 API 坑、以及符号化方案见 [05-perfview-etw.md](05-perfview-etw.md) 第 6 节。
 
 **还需在有权限的机器上验证**:
-1. `wpr -start VirtualAllocation -filemode` 采到 harness 的 64 MB 分配,
-   确认 Stack 列里能看到 `Qt6Gui!QImageData::create`(这与 memtrack 的结论应当一致)
-2. 自定义 wprp 的进程过滤写法(官方文档没有逐字给出)
-3. 30 秒采集在 1 GB 级进程上产生的 ETL 体积
+1. 自定义 wprp 的进程过滤写法(官方文档没有逐字给出)
+2. 30 秒定长采集在 1 GB 级进程上产生的 ETL 体积 —— 本轮只有 harness 16 步的 **110 MB** 这一个实测值
+3. 同一份 ETL 在 WPA 的 `Memory > VirtualAlloc Commit LifeTimes` 里, Stack 列的呈现是否与 `etlstack` 的聚合结论一致
 
 ## 7. 离线复用清单
 

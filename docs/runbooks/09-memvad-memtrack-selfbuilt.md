@@ -223,10 +223,13 @@ Finish with:  memtrack_inject 28304 --stop
 | 归因分析脚本 | **已实测** | `analyze_alloc_trace.py` 产出 md + json, 含覆盖率与疑似泄漏标记 |
 | 归因点跳过自身帧 | **已实测** | 报表里没有 memtrack 内部帧 |
 | **脱离 Qt PATH 独立运行** | **已实测** | 清空 PATH 里的 Qt 后跑 `validate_chain.ps1 -Mode image -Steps 16`, **退出码 0**, 归因结果与基线完全一致(`Qt6Gui!QImageData::create` 16 次 x 64 MB, 存活 1.00 GB) |
+| **符号化到"文件:行"（应用自身帧）** | **已实测** | memtrack 的 `resolve()` 本身已调用 `SymFromAddr` + `SymGetLineFromAddr64`, 本轮**实测确认能输出 文件:行**: `--alloc-trace` 静态模式 + `--leak-mode image` 16 步 + `--alloc-min-bytes 1048576`, 产出 `results\memtrack_file_line\memtrack.json`, 5 个分配点, 栈里 memtrack 自己的帧带 `"file":"D:\\test\\Shining_QT\\src\\tools\\memtrack\\memtrack.cpp","line":269`(以及 297 / 346)。**前提是 exe 同目录有 PDB** —— 本工程 harness 一直带 `/Zi /DEBUG`, PDB 与 exe 同目录, 所以直接命中 |
+| **符号化到"文件:行"（Qt 内部帧）** | **确认做不到** | `Qt6Gui!QImageData::create`(bytes 1,221,197,824 / liveBytes 1,073,741,824 / count 32)、`Qt6Core!QArrayData::allocate1`(bytes 268,435,456 / liveBytes 0 / count 16)只能到**函数名(导出表)** —— **Qt 官方包无 PDB**, 落不到文件:行。另有一条 `dbghelp!MakeSureDirectoryPathExists`(bytes 25,959,141 / liveBytes 0 / count 12), 属跟踪器自身开销 |
+| **etlstack 的符号化经验（可复用）** | **已实测** | `etlstack` 复用本工程原生 `symaddr.exe` 做符号化(`src\tools\etlstack\SymbolService.cs`): TraceEvent 自带解析器依赖 DIA(`msdia140.dll`), 本机 DIA 未注册 COM → 所有帧只有模块名; C# 直接 P/Invoke DbgHelp 也失败(`SymFromAddr` / `SymGetModuleInfo64` 一律返回 **87 = ERROR_INVALID_PARAMETER**)。详见 05 篇第 6 节 |
 
 **还没做的**:
 1. 覆盖**非 CRT 的分配路径**(自定义 operator new / 池分配 / DirectX 驱动内部分配)
-2. 符号化到**文件:行**(需要应用自身 PDB, 本工程 harness 的 Release 没带 PDB)
+2. **Qt 内部帧**落到**文件:行** —— 应用自身 PDB 这条**已实测可行**, 但 **Qt 官方包无 PDB**, 所以 `Qt6Gui` / `Qt6Core` 内部帧只能到函数名(导出表)。这是**边界, 不是待办**
 3. 大规模压测下的 hook 开销测量
 
 ## 7. 离线复用清单

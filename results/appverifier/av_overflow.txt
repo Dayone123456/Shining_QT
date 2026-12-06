@@ -1,0 +1,59 @@
+Opened log file 'D:\test\Shining_QT\results\appverifier\av_overflow.txt'
+
+Microsoft (R) Windows Debugger Version 10.0.22621.755 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+CommandLine: D:\test\Shining_QT\build\bin\heapbug.exe overflow
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\test\Shining_QT\tools\symbols
+Symbol search path is: D:\test\Shining_QT\tools\symbols
+Executable search path is: 
+ModLoad: 00007ff6`6f100000 00007ff6`6f18d000   heapbug.exe
+ModLoad: 00007ffd`d67b0000 00007ffd`d6a1c000   ntdll.dll
+ModLoad: 00007ffd`6a400000 00007ffd`6a472000   C:\Windows\System32\verifier.dll
+Page heap: pid 0xBE8C: page heap enabled with flags 0x3.
+AVRF: heapbug.exe: pid 0xBE8C: flags 0x80000001: application verifier enabled
+ModLoad: 00007ffd`a0e60000 00007ffd`a0ea1000   C:\Windows\SYSTEM32\vrfcore.dll
+ModLoad: 00007ffd`d5750000 00007ffd`d581b000   C:\Windows\System32\KERNEL32.DLL
+ModLoad: 00007ffd`d3950000 00007ffd`d3d59000   C:\Windows\System32\KERNELBASE.dll
+(be8c.800c): Break instruction exception - code 80000003 (first chance)
+ntdll!LdrpDoDebuggerBreak+0x35:
+00007ffd`d68d5245 cc              int     3
+0:000> g; .echo ===BREAK_HERE===; k; .echo ===END===; q
+(be8c.800c): Access violation - code c0000005 (first chance)
+First chance exceptions are reported before any exception handling.
+This exception may be expected and handled.
+===BREAK_HERE===
+*** WARNING: Unable to verify checksum for heapbug.exe
+Child-SP          RetAddr               Call Site
+00000050`3b96fbd0 00007ff6`6f101fcf     heapbug!do_overflow+0x68
+(Inline Function) --------`--------     heapbug!invoke_main+0x22
+00000050`3b96fc00 00007ffd`d577dda7     heapbug!__scrt_common_main_seh+0x10f
+00000050`3b96fc40 00007ffd`d6879c5c     KERNEL32!BaseThreadInitThunk+0x17
+00000050`3b96fc70 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+===END===
+quit:
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'

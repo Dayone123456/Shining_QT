@@ -150,6 +150,8 @@ CSV 分三段:
 1. 用 `-p <pid> snap.mmp` 存原生格式并回读, 确认 Show Changes 的差异显示
 2. 在 1 GB 级进程上跑, 看明细表会不会太大导致分析器卡顿
 
+> **本轮(管理员权限下)未重跑 VMMap**, 以上结论沿用上一轮实测结果。
+
 ## 7. 离线复用清单
 
 - [ ] `tools\thirdparty\sysinternals\vmmap.exe` 已就位(或在 PATH 里)

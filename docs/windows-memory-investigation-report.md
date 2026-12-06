@@ -35,6 +35,24 @@
 
 **并且**: 这套流程**不需要管理员、不需要联网、不需要改目标程序一行代码**(注入模式)。
 
+### 1.1 第二轮(管理员权限下)的增量
+
+拿到管理员权限后, 官方手段从"读文档"推进到了"抓违规栈", 自研工具链补上了最后一块拼图:
+
+| 能力 | 第一轮 | 第二轮 |
+|---|---|---|
+| `symchk` 离线符号校验 | 文档核对 | **实测 PASSED**(0 秒, 纯本地缓存) |
+| WinDbg `!heap -stat` | 未实测 | **实测**, 16,756 个 LFH 入口 |
+| WPR 采集 | 非管理员被拒 | **实测**, 110 MB ETL |
+| ETL 按栈聚合 | 没工具 | **新增 etlstack**, 命中 557 次 / 617.32 GB, 栈解析率 100% |
+| 分配点 → "文件:行" | 只到函数名 | **实测** `MultiPageApp.cpp:178` |
+| PageHeap | 未实测 | **实测**, 三种堆违规全部抓到栈 |
+| AppVerifier | 未实测 | **实测**, enable/query/disable + 违规报告 |
+| UMDH | 未实测 | 堆块与大小**实测拿到**; 调用栈**在本机不可得**(第 4.9.4 节) |
+| 堆违规复现目标 | 无 | **新增 heapbug**(overflow/doublefree/uaf/leak/loop) |
+
+详见 [4.9 节](#49-第二轮实测管理员权限下2026-12-06)。
+
 ---
 
 ## 2. 方法论: 为什么必须多视角交叉验证
@@ -84,19 +102,21 @@
 | **symaddr** | `src/tools/symaddr/symaddr.cpp` | exe+RVA -> 模块!函数(文件:行) |
 | **dhook**(Detours 样例) | `src/tools/detours_hook/` | 进程内真 API 拦截(覆盖 IAT hook 拦不到的调用) |
 | **multipage_harness** | `src/multipage/` | 复现症状的多页面 QML 程序(4 种已知泄漏签名) |
+| **etlstack** | `src/tools/etlstack/` | ETL -> 按调用栈聚合的分配点表(TraceEvent + 复用 symaddr 符号化, 给出 文件:行) |
+| **heapbug** | `src/tools/heapbug/heapbug.cpp` | 故意犯堆错误的最小目标(overflow/doublefree/uaf/leak), 给页堆与验证器当靶子 |
 
 ### 3.2 官方/第三方手段(逐条预研完毕)
 
 | 手段 | 优先级 | 准备成本 | 能得到的结论 | 预研状态 |
 |---|---|---|---|---|
-| ntdll.pdb + `!heap` | P0 | 低(一条命令抓符号) | 地址是否在堆上、堆统计、页堆块详情 | 符号链路已实测; !heap 语法已核对官方文档, 缺工具/权限未实测 |
-| WPR + WPA | P0 | 中(装完整 WPT) | VirtualAlloc 的内核级调用栈 | profile 列表与 tracerpt/tracefmt 语法已实测; 采集需管理员, 本机被拒 |
+| ntdll.pdb + `!heap` | P0 | 低(一条命令抓符号) | 地址是否在堆上、堆统计、页堆块详情 | **已实测**: symchk PASSED, `!heap -stat` 取到 16,756 个 LFH 入口 |
+| WPR + WPA | P0 | 中(装完整 WPT) | VirtualAlloc 的内核级调用栈 | **采集已实测**(110 MB ETL); WPA 图形化分析仍未实测, 按栈聚合改用自研 etlstack |
 | VMMap | P1 | 低(单文件免安装) | 快照对比, 哪些区域涨了 | **已实测跑通** |
-| UMDH + gflags +ust | P1 | 低(需调试工具) | 堆分配按调用栈排名 | 语法已核对官方文档(含三处常见说法纠错), 未实测 |
-| PerfView | P2 | 低(单文件) | ETW + 符号化 + 调用栈 | **采集已实测跑通**(退出码 0, 9.47 MB ETL); 栈的符号化需 GUI |
-| Application Verifier + PMM | P2 | 低(随 SDK) | 是不是"用错了"而不是"用多了" | 语法已核对官方文档, 未实测; PMM 名称含义已查清 |
+| UMDH + gflags +ust | P1 | 低(需调试工具) | 堆分配按调用栈排名 | 堆块与大小**已实测拿到**; 调用栈在本机**不可得**(UST 数据库恒为 full, 见 4.9.4) |
+| PerfView | P2 | 低(单文件) | ETW + 符号化 + 调用栈 | **采集已实测跑通**(退出码 0, 9.47 MB ETL); 栈聚合需 GUI, 已由 etlstack 离线补上 |
+| Application Verifier + PMM | P2 | 低(随 SDK) | 是不是"用错了"而不是"用多了" | **Heaps 层已实测**(enable/query/disable + cdb 违规报告); PMM 名称含义已查清 |
 | Detours | P3 | 高(编译源码) | 进程内真拦截 | **已实测跑通** |
-| gflags PageHeap | P3 | 低 | 越界写(内存写坏了) | 语法已核对官方文档(含 `/p` vs `/i` 纠错), 未实测 |
+| gflags PageHeap | P3 | 低 | 越界写(内存写坏了) | **已实测**: overflow/doublefree/uaf 三种违规全部抓到栈 |
 
 ### 3.3 官方手段预研中纠正的八个流传错误
 
@@ -434,25 +454,141 @@ Release 构建要带 PDB, 加:
 
 ---
 
+### 4.9 第二轮实测(管理员权限下, 2026-12-06)
+
+第一轮因为非管理员, 官方手段只做到"读文档 + 查本地工具"。
+这一轮拿到管理员权限后, 把 P0/P1/P2 里能做端到端的几条全部跑通, 并补上了自研工具链的最后一个缺口。
+
+#### 4.9.1 官方手段: 从"读文档"到"抓违规栈"
+
+| 手段 | 关键产出 |
+|---|---|
+| `symchk` | `PASSED + IGNORED files = 1`(0 秒, 纯本地缓存), P0 的"一条命令"成立 |
+| `!heap -stat` | `LFH Key : 0x156924cca65f9750` / `Termination on corruption : ENABLED` / 16,756 个 LFH 入口 |
+| WPR + VirtualAllocation | 110 MB ETL, 590,448 事件, 命中分配 557 次 / 617.32 GB |
+| PageHeap (`gflags +hpa`) | overflow / doublefree / uaf **三种违规全部抓到栈**, 含 `VERIFIER STOP 0000000000000007` 的完整取证 |
+| Application Verifier | `-enable Heaps` → cdb 下 `AVRF: ... application verifier enabled`, 越界与 double-free 都有报告 |
+| UMDH | 堆块与大小拿得到, **栈拿不到**(见 4.9.3) |
+
+为了让"页堆/验证器到底能不能抓到我自己的 bug"有可复现的答案, 本轮新增了
+`src/tools/heapbug/heapbug.cpp` —— 一个故意犯 heap 错误的最小目标:
+`overflow` / `doublefree` / `uaf` / `leak` / `loop <ms>` 五种模式。
+
+> **坑**: 必须用 `GetProcessHeap()` 的**默认进程堆**。
+> 用 `HeapCreate` 建私有堆时, PageHeap 明明显示 enabled, 越界写却完全没被检测 ——
+> 页堆只接管默认堆, AppVerifier 也不覆盖私有堆。
+
+#### 4.9.2 补上最后一块拼图: 离线 ETL 栈聚合器 `etlstack`
+
+WPR/PerfView 产出的是 ETL, 但**按调用栈聚合**这一步没人能替你做:
+本机没装 WPA, 而 `tracerpt` / `tracefmt` 对现代 Windows 的内核内存事件
+只能解出 `DataSize=N`, **字段与栈都解不开**。
+
+因此新增 `src/tools/etlstack/`(C# / TraceEvent 3.1.21 / .NET 8):
+
+```
+etlstack <file.etl> --min-bytes N --top N --proc NAME --frames N --md F --json F
+```
+
+实测(110 MB ETL):
+
+- 事件数 590,448, **有调用栈: True**
+- 命中分配 557 次 / 617.32 GB, **能解析出调用栈 100%**
+- `multipage_harness` 的 **1.00 GB / 16 次 / 单次 64.07 MB** —— 与 memtrack 的结论**完全吻合**
+- 输出形如:
+
+```
+multipage_harness!MultiPageApp::runNextStep  (D:\test\Shining_QT\src\multipage\MultiPageApp.cpp:178)
+```
+
+这就把"WPR 采到的分配"与"源码里的哪一行"直接连上了。
+
+#### 4.9.3 三个必须写下来的坑
+
+**坑一: TraceEvent 自带的符号解析器在 .NET 8 上不工作。**
+它走 DIA(msdia140.dll), 而本机 DIA 没注册 COM, 结果所有帧只剩模块名。
+C# 直接 P/Invoke DbgHelp 也不行 —— `SymFromAddr` / `SymGetModuleInfo64`
+一律返回 87(ERROR_INVALID_PARAMETER), `SizeOfStruct` 从 4 试到 20 全都失败;
+而同一台机器上的原生 `symaddr.exe` 对**完全相同的地址**能正常解析。
+**最终方案: etlstack 复用已验证可用的原生 `symaddr.exe` 做符号化**
+(`src/tools/etlstack/SymbolService.cs`), 按模块批量调用。
+
+**坑二: ETL 地址属于被跟踪进程, 必须做 RVA 映射。**
+`rva = 跟踪进程地址 - 跟踪进程镜像基址`;
+而且 ETLX 里的 `ImageBase`/`Address` 是 64 位**无符号**语义 ——
+高地址模块(`0xFFFFF8029A600000`)在有符号解释下是负数, 相减必须用 `ulong`。
+
+**坑三: 没有本地 PDB 时, 函数名是错的。**
+DbgHelp 会回退到"最近的导出符号", 位移可以差出几千字节
+(实测 `ntoskrnl` 的 `RtlWalkFrameChain +0x934` 出现在 VirtualAlloc 路径上, 明显不对)。
+现在按位移阈值判定: **位移 > 0x40 且没有 文件:行** → 降级显示为
+`模块![?无本地PDB, 仅导出符号, 位移 +0xNNN]`, 不把错名字当事实呈现。
+
+性能上, 逐帧调 symaddr 要 23.5 秒;
+改成第一遍收集所有 (模块, RVA)、按模块批量预载后只要 **3.6 秒**, 结果一致。
+
+#### 4.9.4 UMDH 的结论: 拿得到堆块, 拿不到栈
+
+UMDH 是 P1 清单里最有希望的一条, 但本机的实测结论是**否定**的:
+
+```
+UMDH didn't find any allocations that have stacks collected.
+Traces could not be callected because the Stack Trace Database is full.
+```
+
+排查到底了: `-tracedb <SizeInMb>` 在 Win11 26300 上**根本不写注册表**;
+手写 IFEO 的 `StackTraceDatabaseSize`、系统级
+`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management` 与 `Control`
+下的同名值, **全部无效**; 换成分配量极小的 heapbug 目标, 同样恒为 full。
+
+> 结论: 这不是配置问题, 是**现代 Windows 上 UST 数据库机制对本机不可用**。
+> UMDH 仍能拿到堆块记录与大小(真实文本格式已确认, 解析脚本已适配),
+> 但调用栈这条路要走 WPA/PerfView GUI 或本工程的 etlstack。
+
+顺带确认了真实的 UMDH 文本格式(三个数都是**无 `0x` 前缀**的十六进制):
+
+```
+*- - - - - - - - - - - Heap 28E12430000 Hogs - - - - - - - - - - -
+3C bytes + 34 at 28E12430770 by BackTrace0
+1000 bytes + 30 at 28E124308E0 by BackTrace0
+```
+
+以及官方清理方式: `gflags /i <exe> 0xFFFFFFFF`(删该映像的 IFEO 项)。
+
+---
+
 ## 8. 本次预研**没有**做到的部分(诚实清单)
+
+> 本表在**第二轮(管理员权限下)实测后**已更新。
+> 已完成的项从"未实测"改成了实测结论; 仍然做不到的, 写清楚**为什么做不到**。
 
 | 项 | 状态 | 原因 |
 |---|---|---|
-| WinDbg `!heap` 端到端 | 未实测 | 本机没装 Debugging Tools, 且非管理员 |
-| WPR 采集 + ETL 解析 | 未实测 | 非管理员, `wpr -start` 被系统拒(0x80070005 / 0xc5585011) |
-| UMDH 两次日志比较 | 未实测 | 没装 umdh.exe |
+| WinDbg `!heap` 端到端 | **已实测** | 装了 Debugging Tools 10.1.22621.755, `!heap -stat` 取到 LFH 表(`LFH Key : 0x156924cca65f9750`) |
+| WPR 采集 + ETL 解析 | **已实测** | 管理员下 `wpr -start VirtualAllocation -filemode` 返回 0, 产出 110 MB ETL, 590,448 事件 |
+| ETL 按栈聚合 | **已实测** | 新增 `etlstack`(TraceEvent 3.1.21 + 复用 symaddr 符号化), 命中分配 557 次 / 617.32 GB, 栈解析率 100% |
+| UMDH 拿调用栈 | **做不到(本机)** | UST 数据库恒为 "full"; `-tracedb` 在 Win11 26300 不写注册表, 手写各位置注册表值均无效, 换轻量目标亦然 → 是现代 Windows 上 UST 机制不可用, 不是配置问题 |
+| UMDH 拿堆块与大小 | **已实测** | `umdh -p:<pid> -f:<log>` 可导出; 真实文本格式已确认, 解析脚本已适配 |
+| AppVerifier | **已实测** | `-enable Heaps` / `-query` / `-disable` 全部成功; cdb 下拿到越界与 double-free 的违规报告 |
+| PageHeap | **已实测** | `gflags +hpa` 后 cdb 下抓到 overflow / doublefree / uaf 三种违规栈 |
 | PerfView 采集 | **已实测跑通** | 退出码 0, 9.47 MB ETL; 提权由 PerfView 自己完成 |
-| PerfView 按栈聚合 | 未实测 | 需要 PerfView GUI 或 WPA(本机无 GUI 环境); tracerpt/tracefmt 解不开现代内核内存事件的栈 |
-| AppVerifier | 未实测 | 本机 `appverif.exe` 需要提权 |
-| PageHeap | 未实测 | 需要 gflags + 管理员 |
-| Qt 内部帧到"文件:行" | 做不到 | 官方 Qt 包没有 PDB |
+| PerfView / WPA GUI 按栈聚合 | 未实测 | 需要 GUI 环境; 但功能已被自研 etlstack 以离线方式补上 |
+| tracerpt / tracefmt 解现代内核内存事件的栈 | **做不到** | 事件 User Data 只剩 `DataSize=N`, 字段与栈都解不开 → 按栈聚合改走 etlstack |
+| 应用自身帧到"文件:行" | **已实测** | memtrack 与 etlstack 均给出 `MultiPageApp.cpp:178` 这类结果, 前提是 exe 同目录有 PDB |
+| Qt 内部帧到"文件:行" | **做不到** | 官方 Qt 包不含 PDB(其 PDB 路径指向 Qt 私有构建机 `C:\Users\qt\work\qt\...`); 只能到函数名(导出表) |
+| 无 PDB 模块的函数名 | 降级处理 | DbgHelp 回退到"最近的导出符号", 名字是错的 → etlstack 按位移阈值判定并显示为 `模块![?无本地PDB, 仅导出符号, 位移 +0xNNN]`, 不把错名字当事实 |
 | 非 CRT 分配路径 | 未覆盖 | 自研 hook 只拦 RtlAllocateHeap / VirtualAlloc 系列 |
 | 大规模压测下的 hook 开销 | 未测 | 缺压测场景 |
 | 你的真实工程 | 未验证 | 需要你把工程接进来(见第 5 节) |
-| 离线 ETL 栈聚合器 | 未实现 | TraceEvent 3.1.21 的 netstandard2.0 程序集在 .NET Framework 上缺 System.Memory / System.Text.Json, 本机只有 .NET 6 运行时没有 SDK, 依赖链补不齐; 现方案改用 PerfView GUI / WPA |
 
-**在有管理员权限的机器上, 按各 runbook 第 6 节列的清单补做即可。**
-每一篇都写了"还需在有权限的机器上验证什么"。
+**还剩下的、必须在别的机器上补做的**, 每一篇 runbook 第 6 节都列了清单:
+
+1. `!heap -x` / `!heap -l` / `!heap -p` 三条命令(本轮只实测了 `!heap -stat`)
+2. WPA 图形化分析(本机无 GUI 环境)
+3. AppVerifier 的 `-export log` 完整 XML(本轮因弹窗被强杀, 只写出 204 字节空壳)
+4. Full Page Heap 的内存放大倍率(官方只说"显著", 没给数字)
+5. ProcMon 的 VirtualAlloc 事件过滤与调用栈显示
+6. UMDH 在**旧版 Windows**(如 Win7 / Win10 LTSC)上的栈采集 —— 本机的失败是 Win11 26300 上的机制问题, 旧系统上很可能正常
 
 ---
 

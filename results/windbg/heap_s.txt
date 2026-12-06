@@ -1,0 +1,183 @@
+Opened log file 'D:\test\Shining_QT\results\windbg\heap_s.txt'
+
+Microsoft (R) Windows Debugger Version 10.0.22621.755 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+*** wait with pending attach
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\test\Shining_QT\tools\symbols
+Symbol search path is: D:\test\Shining_QT\tools\symbols
+Executable search path is: 
+ModLoad: 00007ff6`57280000 00007ff6`5730b000   D:\test\Shining_QT\build\bin\multipage_harness.exe
+ModLoad: 00007ffd`d67b0000 00007ffd`d6a1c000   C:\Windows\SYSTEM32\ntdll.dll
+ModLoad: 00007ffd`d5750000 00007ffd`d581b000   C:\Windows\System32\KERNEL32.DLL
+ModLoad: 00007ffd`d3950000 00007ffd`d3d59000   C:\Windows\System32\KERNELBASE.dll
+ModLoad: 00007ffd`d4310000 00007ffd`d445c000   C:\Windows\System32\ucrtbase.dll
+ModLoad: 00007ffc`9dbe0000 00007ffc`9e0e5000   D:\test\Shining_QT\build\bin\Qt6Qml.dll
+ModLoad: 00007ffd`d4cd0000 00007ffd`d5480000   C:\Windows\System32\SHELL32.dll
+ModLoad: 00007ffd`d4110000 00007ffd`d41b3000   C:\Windows\System32\msvcp_win.dll
+ModLoad: 00007ffd`d4700000 00007ffd`d48de000   C:\Windows\System32\USER32.dll
+ModLoad: 00007ffd`d3d60000 00007ffd`d3d87000   C:\Windows\System32\win32u.dll
+ModLoad: 00007ffd`d5490000 00007ffd`d54bb000   C:\Windows\System32\GDI32.dll
+ModLoad: 00007ffc`7f7b0000 00007ffc`7fd97000   D:\test\Shining_QT\build\bin\Qt6Core.dll
+ModLoad: 00007ffd`d3f20000 00007ffd`d4049000   C:\Windows\System32\gdi32full.dll
+ModLoad: 00007ffc`9c0a0000 00007ffc`9c6a1000   D:\test\Shining_QT\build\bin\Qt6Quick.dll
+ModLoad: 00007ffd`d5e30000 00007ffd`d5eec000   C:\Windows\System32\ADVAPI32.dll
+ModLoad: 00007ffd`71510000 00007ffd`715b0000   D:\test\Shining_QT\build\bin\MSVCP140.dll
+ModLoad: 00007ffc`9c6b0000 00007ffc`9cf9d000   D:\test\Shining_QT\build\bin\Qt6Gui.dll
+ModLoad: 00007ffd`d55a0000 00007ffd`d5649000   C:\Windows\System32\msvcrt.dll
+ModLoad: 00007ffd`d60e0000 00007ffd`d6188000   C:\Windows\System32\sechost.dll
+ModLoad: 00007ffd`d4470000 00007ffd`d4588000   C:\Windows\System32\RPCRT4.dll
+ModLoad: 00007ffd`d5a90000 00007ffd`d5c29000   C:\Windows\System32\ole32.dll
+ModLoad: 00007ffd`a1840000 00007ffd`a186b000   D:\test\Shining_QT\build\bin\VCRUNTIME140.dll
+ModLoad: 00007ffd`d5f00000 00007ffd`d5f80000   C:\Windows\System32\WS2_32.dll
+ModLoad: 00007ffd`d4920000 00007ffd`d4cc5000   C:\Windows\System32\combase.dll
+ModLoad: 00007ffd`d6690000 00007ffd`d676a000   C:\Windows\System32\OLEAUT32.dll
+ModLoad: 00007ffd`c2a70000 00007ffd`c2a7d000   D:\test\Shining_QT\build\bin\VCRUNTIME140_1.dll
+ModLoad: 00007ffd`d0fa0000 00007ffd`d11ec000   C:\Windows\SYSTEM32\dbghelp.dll
+ModLoad: 00007ffc`ccae0000 00007ffc`ccc90000   D:\test\Shining_QT\build\bin\Qt6Network.dll
+ModLoad: 00007ffd`b8770000 00007ffd`b8792000   C:\Windows\SYSTEM32\MPR.dll
+ModLoad: 00007ffd`a1050000 00007ffd`a1076000   D:\test\Shining_QT\build\bin\Qt6QmlMeta.dll
+ModLoad: 00007ffd`d2c50000 00007ffd`d2c84000   C:\Windows\SYSTEM32\USERENV.dll
+ModLoad: 00007ffd`63c20000 00007ffd`63cd5000   D:\test\Shining_QT\build\bin\Qt6QmlModels.dll
+ModLoad: 00007ffd`bc260000 00007ffd`bc269000   D:\test\Shining_QT\build\bin\MSVCP140_1.dll
+ModLoad: 00007ffc`aacf0000 00007ffc`aaed2000   D:\test\Shining_QT\build\bin\Qt6OpenGL.dll
+ModLoad: 00007ffd`a0e60000 00007ffd`a0ea3000   D:\test\Shining_QT\build\bin\MSVCP140_2.dll
+ModLoad: 00007ffd`65380000 00007ffd`653a3000   C:\Windows\SYSTEM32\d3d12.dll
+ModLoad: 00007ffd`d0650000 00007ffd`d0793000   C:\Windows\SYSTEM32\dxgi.dll
+ModLoad: 00007ffd`cef90000 00007ffd`cf1ef000   C:\Windows\SYSTEM32\d3d11.dll
+ModLoad: 00007ffd`d2010000 00007ffd`d2060000   C:\Windows\SYSTEM32\AUTHZ.dll
+ModLoad: 00007ffd`b6e90000 00007ffd`b6eaa000   C:\Windows\SYSTEM32\NETAPI32.dll
+ModLoad: 00007ffd`c84b0000 00007ffd`c84e6000   C:\Windows\SYSTEM32\WINMM.dll
+ModLoad: 00007ffd`d1230000 00007ffd`d123b000   C:\Windows\SYSTEM32\VERSION.dll
+ModLoad: 00007ffd`d04f0000 00007ffd`d059a000   C:\Windows\SYSTEM32\UxTheme.dll
+ModLoad: 00007ffd`ced10000 00007ffd`cef7c000   C:\Windows\SYSTEM32\DWrite.dll
+ModLoad: 00007ffd`d2070000 00007ffd`d21bc000   C:\Windows\SYSTEM32\DNSAPI.dll
+ModLoad: 00007ffd`d1fd0000 00007ffd`d2003000   C:\Windows\SYSTEM32\IPHLPAPI.DLL
+ModLoad: 00007ffd`cfdb0000 00007ffd`cfdbd000   C:\Windows\SYSTEM32\Secur32.dll
+ModLoad: 00007ffd`c7ff0000 00007ffd`c8113000   C:\Windows\SYSTEM32\WINHTTP.dll
+ModLoad: 00007ffd`b08d0000 00007ffd`b08e3000   D:\test\Shining_QT\build\bin\Qt6QmlWorkerScript.dll
+ModLoad: 00007ffd`d37a0000 00007ffd`d37fe000   C:\Windows\SYSTEM32\powrprof.dll
+ModLoad: 00007ffd`d29b0000 00007ffd`d29bd000   C:\Windows\SYSTEM32\DSPARSE.dll
+ModLoad: 00007ffd`d2ea0000 00007ffd`d2eac000   C:\Windows\SYSTEM32\CRYPTBASE.DLL
+ModLoad: 00007ffd`d28b0000 00007ffd`d28fa000   C:\Windows\SYSTEM32\SSPICLI.DLL
+ModLoad: 00007ffd`d1ef0000 00007ffd`d1efd000   C:\Windows\SYSTEM32\NETUTILS.DLL
+ModLoad: 00007ffd`b73e0000 00007ffd`b7409000   C:\Windows\SYSTEM32\SRVCLI.DLL
+ModLoad: 00007ffd`d5a50000 00007ffd`d5a81000   C:\Windows\System32\IMM32.DLL
+ModLoad: 00007ffd`d4050000 00007ffd`d40fc000   C:\Windows\System32\bcryptPrimitives.dll
+ModLoad: 00007ffd`d6190000 00007ffd`d619a000   C:\Windows\System32\NSI.dll
+ModLoad: 00007ffd`d3780000 00007ffd`d3795000   C:\Windows\SYSTEM32\UMPDC.dll
+ModLoad: 00007ffd`d1350000 00007ffd`d1c10000   C:\Windows\SYSTEM32\windows.storage.dll
+ModLoad: 00007ffd`d5650000 00007ffd`d5748000   C:\Windows\System32\SHCORE.dll
+ModLoad: 00007ffd`d5c30000 00007ffd`d5c98000   C:\Windows\System32\shlwapi.dll
+ModLoad: 00007ffd`d3860000 00007ffd`d3889000   C:\Windows\SYSTEM32\profapi.dll
+ModLoad: 00007ffd`31ba0000 00007ffd`31c82000   D:\test\Shining_QT\build\bin\platforms\qwindows.dll
+ModLoad: 00007ffd`d6200000 00007ffd`d6687000   C:\Windows\System32\SETUPAPI.dll
+ModLoad: 00007ffd`d5d30000 00007ffd`d5e27000   C:\Windows\System32\COMDLG32.dll
+ModLoad: 00007ffd`d07c0000 00007ffd`d07ee000   C:\Windows\SYSTEM32\dwmapi.dll
+ModLoad: 00007ffd`d1200000 00007ffd`d122a000   C:\Windows\SYSTEM32\WTSAPI32.dll
+ModLoad: 00007ffd`d3d90000 00007ffd`d3f0e000   C:\Windows\System32\CRYPT32.dll
+ModLoad: 00007ffd`ac5d0000 00007ffd`ac9f0000   C:\Windows\SYSTEM32\UIAutomationCore.DLL
+ModLoad: 00007ffd`9a030000 00007ffd`9a0e5000   C:\Windows\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\COMCTL32.dll
+ModLoad: 00007ffd`496c0000 00007ffd`49872000   C:\Windows\SYSTEM32\d3d9.dll
+ModLoad: 00007ffd`d0600000 00007ffd`d064a000   C:\Windows\SYSTEM32\dxcore.dll
+ModLoad: 00007ffd`d25f0000 00007ffd`d260b000   C:\Windows\SYSTEM32\kernel.appcore.dll
+ModLoad: 00007ffd`d4590000 00007ffd`d46ec000   C:\Windows\System32\MSCTF.dll
+ModLoad: 00007ffd`d34d0000 00007ffd`d34ff000   C:\Windows\SYSTEM32\DEVOBJ.dll
+ModLoad: 00007ffd`d3510000 00007ffd`d3562000   C:\Windows\SYSTEM32\cfgmgr32.dll
+ModLoad: 00007ffd`d4280000 00007ffd`d4303000   C:\Windows\System32\WINTRUST.dll
+ModLoad: 00007ffd`d2f20000 00007ffd`d2f33000   C:\Windows\SYSTEM32\MSASN1.dll
+ModLoad: 00007ffd`d5f90000 00007ffd`d603f000   C:\Windows\System32\clbcatq.dll
+ModLoad: 00007ffd`be6d0000 00007ffd`be82b000   C:\Windows\System32\Windows.UI.dll
+ModLoad: 00007ffd`a9a50000 00007ffd`a9ba1000   C:\Windows\System32\Windows.UI.Immersive.dll
+ModLoad: 00007ffd`b1a90000 00007ffd`b1b54000   C:\Windows\System32\Windows.FileExplorer.Common.dll
+ModLoad: 00007ffd`cc2b0000 00007ffd`cc41a000   C:\Windows\SYSTEM32\wintypes.dll
+ModLoad: 00007ffd`b8130000 00007ffd`b8310000   C:\Windows\System32\urlmon.dll
+ModLoad: 00007ffd`b76f0000 00007ffd`b79b5000   C:\Windows\System32\iertutil.dll
+ModLoad: 00007ffd`cdc20000 00007ffd`cdd14000   C:\Windows\System32\PROPSYS.dll
+ModLoad: 00007ffd`b2ec0000 00007ffd`b2ed7000   C:\Windows\SYSTEM32\virtdisk.dll
+ModLoad: 00007ffd`bc170000 00007ffd`bc17a000   D:\test\Shining_QT\build\bin\qml\QtQuick\Window\quickwindowplugin.dll
+ModLoad: 00007ffd`bbf50000 00007ffd`bbf5c000   D:\test\Shining_QT\build\bin\qml\QtQuick\Controls\qtquickcontrols2plugin.dll
+ModLoad: 00007ffd`a2750000 00007ffd`a276a000   D:\test\Shining_QT\build\bin\Qt6QuickControls2.dll
+ModLoad: 00007ffc`aa3c0000 00007ffc`aa58a000   D:\test\Shining_QT\build\bin\Qt6QuickTemplates2.dll
+ModLoad: 00007ffd`64ef0000 00007ffd`64f60000   D:\test\Shining_QT\build\bin\qml\QtQuick\Controls\Windows\qtquickcontrols2windowsstyleplugin.dll
+ModLoad: 00007ffd`bba50000 00007ffd`bba5a000   D:\test\Shining_QT\build\bin\qml\QtQuick\Controls\Basic\qtquickcontrols2basicstyleplugin.dll
+ModLoad: 00007ffc`aa140000 00007ffc`aa292000   D:\test\Shining_QT\build\bin\Qt6QuickControls2Basic.dll
+ModLoad: 00007ffd`bb6c0000 00007ffd`bb6ca000   D:\test\Shining_QT\build\bin\qml\QtQuick\Controls\Fusion\qtquickcontrols2fusionstyleplugin.dll
+ModLoad: 00007ffd`2cc20000 00007ffd`2cd45000   D:\test\Shining_QT\build\bin\Qt6QuickControls2Fusion.dll
+ModLoad: 00007ffd`baf10000 00007ffd`baf1a000   D:\test\Shining_QT\build\bin\qml\QtQuick\Templates\qtquicktemplates2plugin.dll
+ModLoad: 00007ffd`a8b70000 00007ffd`a8dad000   C:\Windows\System32\Windows.Globalization.dll
+ModLoad: 00007ffd`a8990000 00007ffd`a89ee000   C:\Windows\System32\Bcp47Langs.dll
+ModLoad: 00007ffd`d3830000 00007ffd`d385a000   C:\Windows\SYSTEM32\BCrypt.dll
+ModLoad: 00007ffd`ccec0000 00007ffd`ccf1f000   C:\Windows\SYSTEM32\directxdatabasehelper.dll
+ModLoad: 00007ffd`a5580000 00007ffd`a55db000   C:\Windows\system32\dataexchange.dll
+ModLoad: 00007ffd`c6290000 00007ffd`c64e0000   C:\Windows\system32\twinapi.appcore.dll
+ModLoad: 00007ffd`a61a0000 00007ffd`a62e6000   C:\Windows\SYSTEM32\textinputframework.dll
+ModLoad: 00007ffd`cf8d0000 00007ffd`cf9fd000   C:\Windows\SYSTEM32\CoreMessaging.dll
+ModLoad: 00007ffd`cbc30000 00007ffd`cbf1d000   C:\Windows\SYSTEM32\CoreUIComponents.dll
+ModLoad: 00007ffd`6e080000 00007ffd`6e5b6000   C:\Windows\system32\SogouTSF.ime
+ModLoad: 00007ffd`d6050000 00007ffd`d6058000   C:\Windows\System32\PSAPI.DLL
+ModLoad: 00007ffd`b7060000 00007ffd`b7068000   C:\Windows\system32\MSIMG32.dll
+ModLoad: 00007ffd`6b780000 00007ffd`6d336000   C:\Windows\system32\SogouPY.ime
+ModLoad: 00007ffd`d48f0000 00007ffd`d4910000   C:\Windows\System32\imagehlp.dll
+ModLoad: 00007ffd`a40f0000 00007ffd`a4165000   C:\Windows\SYSTEM32\OLEACC.dll
+ModLoad: 00007ffd`d2720000 00007ffd`d2756000   C:\Windows\SYSTEM32\ntmarta.dll
+ModLoad: 00007ffd`d2ec0000 00007ffd`d2edb000   C:\Windows\SYSTEM32\CRYPTSP.dll
+ModLoad: 00007ffd`d2550000 00007ffd`d2589000   C:\Windows\system32\rsaenh.dll
+ModLoad: 00007ffd`d2c20000 00007ffd`d2c45000   C:\Windows\SYSTEM32\gpapi.dll
+ModLoad: 00007ffd`bcff0000 00007ffd`bd2c2000   D:\sougou\SogouInput\Components\IChat\1.0.2.3425\ichat_bundle64.dll
+ModLoad: 00000000`10000000 00000000`1049e000   D:\sougou\SogouInput\16.10.0.5858\Resource.dll
+ModLoad: 00007ffd`ce690000 00007ffd`ced05000   C:\Windows\SYSTEM32\d2d1.dll
+ModLoad: 00007ffd`a6ce0000 00007ffd`a6ddf000   C:\Windows\SYSTEM32\TextShaping.dll
+ModLoad: 00007ffd`49130000 00007ffd`495e3000   D:\sougou\SogouInput\Components\PicFace\1.1.0.3184\PicFace64.dll
+ModLoad: 00007ffd`bfd80000 00007ffd`bfdec000   D:\sougou\SogouInput\Components\systembeautify\1.0.2.3430\systembeautify_bundle64.dll
+ModLoad: 00007ffd`bfcd0000 00007ffd`bfd78000   D:\sougou\SogouInput\Components\isgpet\1.0.2.3463\isgpet_bundle64.dll
+ModLoad: 00007ffd`c87a0000 00007ffd`cb74b000   C:\Windows\System32\DriverStore\FileRepository\u0196244.inf_amd64_733225592375591d\B025490\amdxx64.dll
+ModLoad: 00007ffd`c6e70000 00007ffd`c6e93000   C:\Windows\system32\atidxx64.dll
+ModLoad: 00007ffd`cfd00000 00007ffd`cfd9f000   C:\Windows\SYSTEM32\apphelp.dll
+ModLoad: 00000000`65940000 00000000`65a9e000   C:\Windows\System32\DriverStore\FileRepository\u0196244.inf_amd64_733225592375591d\B025490\amdenc64.dll
+ModLoad: 00007ffd`c6ce0000 00007ffd`c6d1c000   C:\Windows\System32\DriverStore\FileRepository\u0196244.inf_amd64_733225592375591d\B025490\amdihk64.dll
+ModLoad: 00007ffd`cf200000 00007ffd`cf434000   C:\Windows\SYSTEM32\dcomp.dll
+ModLoad: 00007ffd`cded0000 00007ffd`cdeea000   C:\Windows\SYSTEM32\Microsoft.Internal.WarpPal.dll
+(ab74.3050): Break instruction exception - code 80000003 (first chance)
+ntdll!DbgBreakPoint:
+00007ffd`d68d6ae0 cc              int     3
+0:038> !heap -s; .echo ===END===; q
+
+
+************************************************************************************************************************
+                                              NT HEAP STATS BELOW
+************************************************************************************************************************
+LFH Key                   : 0x617f48e30b5094b3
+Termination on corruption : ENABLED
+          Heap     Flags   Reserv  Commit  Virt   Free  List   UCR  Virt  Lock  Fast 
+                            (k)     (k)    (k)     (k) length      blocks cont. heap 
+-------------------------------------------------------------------------------------
+00000204cdab0000 00000002   32944  22264  32552    267   216     6   10      a   LFH
+-------------------------------------------------------------------------------------
+===END===
+quit:
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'

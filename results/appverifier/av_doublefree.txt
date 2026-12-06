@@ -1,0 +1,86 @@
+Opened log file 'D:\test\Shining_QT\results\appverifier\av_doublefree.txt'
+
+Microsoft (R) Windows Debugger Version 10.0.22621.755 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+CommandLine: D:\test\Shining_QT\build\bin\heapbug.exe doublefree
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script successfully loaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             D:\test\Shining_QT\tools\symbols
+Symbol search path is: D:\test\Shining_QT\tools\symbols
+Executable search path is: 
+ModLoad: 00007ff6`6f100000 00007ff6`6f18d000   heapbug.exe
+ModLoad: 00007ffd`d67b0000 00007ffd`d6a1c000   ntdll.dll
+ModLoad: 00007ffd`6a400000 00007ffd`6a472000   C:\Windows\System32\verifier.dll
+Page heap: pid 0x83C8: page heap enabled with flags 0x3.
+AVRF: heapbug.exe: pid 0x83C8: flags 0x80000001: application verifier enabled
+ModLoad: 00007ffd`9ff20000 00007ffd`9ff61000   C:\Windows\SYSTEM32\vrfcore.dll
+ModLoad: 00007ffd`d5750000 00007ffd`d581b000   C:\Windows\System32\KERNEL32.DLL
+ModLoad: 00007ffd`d3950000 00007ffd`d3d59000   C:\Windows\System32\KERNELBASE.dll
+(83c8.c70c): Break instruction exception - code 80000003 (first chance)
+ntdll!LdrpDoDebuggerBreak+0x35:
+00007ffd`d68d5245 cc              int     3
+0:000> g; .echo ===BREAK_HERE===; k; .echo ===END===; q
+
+
+=======================================
+VERIFIER STOP 0000000000000007: pid 0x83C8: Heap block already freed. 
+
+	000002BEBA081000 : Heap handle for the heap owning the block.
+	000002BEBA09BB60 : Heap block being freed again.
+	0000000000000080 : Size of the heap block.
+	0000000000000000 : Not used
+
+
+=======================================
+This verifier stop is not continuable. Process will be terminated 
+when you use the `go' debugger command.
+
+=======================================
+
+(83c8.c70c): Break instruction exception - code 80000003 (first chance)
+===BREAK_HERE===
+Child-SP          RetAddr               Call Site
+000000c1`c08ff280 00007ffd`9ff299dd     vrfcore!VerifierStopMessageEx+0x858
+000000c1`c08ff5e0 00007ffd`6a40740c     vrfcore!VerifierUnregisterLayer+0x57d
+000000c1`c08ff670 00007ffd`6a405c3e     verifier!VerifierStopMessage+0xbc
+000000c1`c08ff730 00007ffd`6a40478e     verifier!VerifierSetFaultInjectionProbability+0x39be
+000000c1`c08ff7f0 00007ffd`6a404598     verifier!VerifierSetFaultInjectionProbability+0x250e
+000000c1`c08ff850 00007ffd`6a40468f     verifier!VerifierSetFaultInjectionProbability+0x2318
+000000c1`c08ff890 00007ffd`6a402f7d     verifier!VerifierSetFaultInjectionProbability+0x240f
+000000c1`c08ff8c0 00007ffd`d6800ec3     verifier!VerifierSetFaultInjectionProbability+0xcfd
+000000c1`c08ff920 00007ffd`d68046f7     ntdll!RtlDebugFreeHeap+0x37
+000000c1`c08ff980 00007ffd`d67d7850     ntdll!RtlpFreeHeap+0x9f7
+000000c1`c08ffa50 00007ffd`9ff2d491     ntdll!RtlFreeHeap+0x5c0
+*** WARNING: Unable to verify checksum for heapbug.exe
+000000c1`c08ffb40 00007ff6`6f1010a3     vrfcore!VerifierSuspendFaultInjection+0x131
+000000c1`c08ffb90 00007ff6`6f101fcf     heapbug!do_doublefree+0xa3
+(Inline Function) --------`--------     heapbug!invoke_main+0x22
+000000c1`c08ffbc0 00007ffd`d577dda7     heapbug!__scrt_common_main_seh+0x10f
+000000c1`c08ffc00 00007ffd`d6879c5c     KERNEL32!BaseThreadInitThunk+0x17
+000000c1`c08ffc30 00000000`00000000     ntdll!RtlUserThreadStart+0x2c
+===END===
+quit:
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\atlmfc.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\ObjectiveC.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\concurrency.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\cpp_rest.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\stl.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Data.Json.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Geolocation.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Devices.Sensors.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\Windows.Media.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\windows.natvis'
+NatVis script unloaded from 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\Visualizers\winrt.natvis'

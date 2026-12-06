@@ -1,49 +1,94 @@
-﻿UMDH dump file: sample2.ump
-Type:  Process ID:  Thread ID:  Address:  Size:  Flags:
-----------------------------------------------------------------------------
-00000000  00007FFD  00001234  0x000001F4C0000000  0x04000000  00010000
-00000000  00007FFD  00001234  0x000001F4C0400000  0x04000000  00010000
-00000000  00007FFD  00001234  0x000001F4C0800000  0x04000000  00010000
-00000000  00007FFD  00001234  0x000001F4C0C00000  0x04000000  00010000
-00000000  00007FFD  00001234  0x000001F4C1000000  0x04000000  00010000
+﻿// 
+// UMDH: Logtime 2026-12-06 10:45 - Machine=SAMPLE-PC - PID=4242
+// 
+// Debug privilege has been enabled.
+// OS version 10.0 
+// 
+// Preparing to dump heap allocations.
+// Only allocations for which the heap manager collected a stack are dumped. Allocations whithout stack are ignored.
+// The stack trace for an allocation is dumped as a list of addresses. They will be resolved to function names at compare time.
+// 
+// Connecting to process 4242 ...
+// Process 4242 opened handle=100.
+// 
+// Loaded modules and symbol info:
+//    Base Size ModuleName*ModuleTimeStamp*PdbName*PdbId*PdbAge
+//        7FF600001000    8B000 C:\sample\demoapp.exe*6b14bf1f*C:\sample\demoapp.pdb*7aacab4411223344*9
+//        7FFDD67B0000   26C000 C:\Windows\SYSTEM32\ntdll.dll*a2b84216**00000000000000000000000000000000*0
+//        7FFDD5750000    CB000 C:\Windows\System32\KERNEL32.DLL*28b50dc0*kernel32.pdb*e7d59a8480cec3b*1
+// 
+// Loaded modules: 
+//    Base Size Module
+//        7FF600001000    8B000 C:\sample\demoapp.exe
+//        7FFDD67B0000   26C000 C:\Windows\SYSTEM32\ntdll.dll
+//        7FFDD5750000    CB000 C:\Windows\System32\KERNEL32.DLL
+// 
+// Process modules enumerated.
+// Debug library initialized ...
+*- - - - - - - - - - - Start of data for heap @ 1A000000000 - - - - - - - - - -
 
-Stack trace for allocation at 0x000001F4C0000000:
-  0x00007FFDD43150D9  ucrtbase!malloc_base
-  0x00007FFCDD165B15  Qt6Gui!QImageData::create
-  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
-  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
-  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+REQUESTED bytes + OVERHEAD at ADDRESS by BackTraceID
+     STACK if not already dumped.
 
-Stack trace for allocation at 0x000001F4C0400000:
-  0x00007FFDD43150D9  ucrtbase!malloc_base
-  0x00007FFCDD165B15  Qt6Gui!QImageData::create
-  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
-  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
-  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+*- - - - - - - - - - - Heap 1A000000000 Hogs - - - - - - - - - - -
 
-Stack trace for allocation at 0x000001F4C0800000:
-  0x00007FFDD43150D9  ucrtbase!malloc_base
-  0x00007FFCDD165B15  Qt6Gui!QImageData::create
-  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
-  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
-  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+3C bytes + 34 at 1A000000770 by BackTrace0
+62 bytes + 3E at 1A0000007E0 by BackTrace0
+1000 bytes + 30 at 1A0000008E0 by BackTrace1
+1000 bytes + 30 at 1A0000009E0 by BackTrace1
+A8 bytes + 28 at 1A000000AD0 by BackTrace1
+1D8 bytes + 28 at 1A000000C20 by BackTrace0
+1D8 bytes + 28 at 1A000000D20 by BackTrace0
+F0 bytes + 30 at 1A000000E20 by BackTrace1
+48 bytes + 28 at 1A000000F20 by BackTrace0
+4 bytes + 2C at 1A000000F90 by BackTrace0
+10 bytes + 30 at 1A000000FC0 by BackTrace2
+A0 bytes + 30 at 1A000001000 by BackTrace2
+98 bytes + 28 at 1A000001100 by BackTrace0
+2000 bytes + 30 at 1A000001200 by BackTrace1
+1F4 bytes + 28 at 1A000001400 by BackTrace0
 
-Stack trace for allocation at 0x000001F4C0C00000:
-  0x00007FFDD43150D9  ucrtbase!malloc_base
-  0x00007FFCDD165B15  Qt6Gui!QImageData::create
-  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
-  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
-  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+*- - - - - - - - - - - End of data for heap @ 1A000000000 - - - - - - - - - -
 
-Stack trace for allocation at 0x000001F4C1000000:
-  0x00007FFDD43150D9  ucrtbase!malloc_base
-  0x00007FFCDD165B15  Qt6Gui!QImageData::create
-  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
-  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
-  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+*- - - - - - - - - - - Start of data for heap @ 1A100000000 - - - - - - - - - -
 
-Stack trace for allocation at 0x000001F4C1400000:
-  0x00007FFDD43150D9  ucrtbase!malloc_base
-  0x00007FFD1BD37AC3  Qt6Core!QArrayData::allocate1
-  0x00007FFD1BCD1980  Qt6Core!QByteArray::reallocData
-  0x00007FFD1BCD2CAE  Qt6Core!QByteArray::resize
+REQUESTED bytes + OVERHEAD at ADDRESS by BackTraceID
+     STACK if not already dumped.
+
+*- - - - - - - - - - - Heap 1A100000000 Lfh - - - - - - - - - - -
+
+30 bytes + 30 at 1A100000880 by BackTrace1
+100 bytes + 30 at 1A100001900 by BackTrace1
+68 bytes + 28 at 1A100001990 by BackTrace0
+400 bytes + 30 at 1A100001A90 by BackTrace1
+3C0 bytes + 28 at 1A100001B90 by BackTrace0
+
+*- - - - - - - - - - - End of data for heap @ 1A100000000 - - - - - - - - - -
+
+*- - - - - - - - - - - Start of data for heap @ 1A200000000 - - - - - - - - - -
+
+REQUESTED bytes + OVERHEAD at ADDRESS by BackTraceID
+     STACK if not already dumped.
+
+*- - - - - - - - - - - Heap 1A200000000 Hogs - - - - - - - - - - -
+
+800 bytes + 30 at 1A200000780 by BackTrace3
+400 bytes + 28 at 1A200000F80 by BackTrace3
+
+*- - - - - - - - - - - End of data for heap @ 1A200000000 - - - - - - - - - -
+
+// BackTrace0
+//     00007FFDD67B2E40  ucrtbase!malloc_base (ucrtbase.pdb)
+//     00007FFDD67B3000  ucrtbase!_malloc_base (ucrtbase.pdb)
+//     00007FF600012345  demoapp!main (demoapp.pdb)
+
+// BackTrace1
+//     00007FFDD67B2E40  ucrtbase!malloc_base (ucrtbase.pdb)
+//     00007FFDD67B3000  ucrtbase!_malloc_base (ucrtbase.pdb)
+//     00007FF600023456  demoapp!Widget::build (demoapp.pdb)
+//     00007FF600034567  demoapp!Widget::render (demoapp.pdb)
+
+// BackTrace3
+//     00007FFDD67B2E40  ucrtbase!malloc_base (ucrtbase.pdb)
+//     00007FFDD67B3000  ucrtbase!_malloc_base (ucrtbase.pdb)
+//     00007FF600045678  demoapp!Cache::fill (demoapp.pdb)

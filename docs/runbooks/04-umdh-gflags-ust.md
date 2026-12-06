@@ -323,38 +323,61 @@ UMDH 告诉你“谁分配的”，`!heap` 告诉你“地址属于哪个堆块�
 
 ## 6. 本次预研的验证结果
 
-### ✅【已实测】—— 本机（2026-12-06，非管理员）
+> **本轮换了环境**: 管理员权限 + 已安装 Debugging Tools for Windows(Windows 11 26300)。
+> 第 2 节"本机现状"是上一轮非管理员环境下的只读核实结果, 本轮已全部改变。
+>
+> **一句话结论: UMDH 在本机只能拿到"堆块 + 大小", 拿不到调用栈 —— 这不是配置问题, 是现代 Windows 上 UST 数据库机制对本机不可用。**
+> **调用栈要走 WPA / PerfView GUI 或本工程的 `etlstack`(见 02 / 05 篇)。**
+
+### ✅【已实测】—— 本轮（2026-12-06，管理员）
 
 | 验证项 | 方法 | 结果 |
 | --- | --- | --- |
-| `umdh.exe` 是否可用 | `Get-Command umdh.exe` | ❌ 不在 PATH |
-| `gflags.exe` 是否可用 | `Get-Command gflags.exe` | ❌ 不在 PATH |
-| Debugging Tools 是否安装 | `Test-Path 'C:\Program Files (x86)\Windows Kits\10\Debuggers'` | ❌ 目录不存在 |
-| Windows Kits 是否安装 | `Test-Path 'C:\Program Files (x86)\Windows Kits\10'` | ✅ 存在 |
-| 是否有管理员权限 | `WindowsPrincipal.IsInRole(Administrator)` | ❌ False |
 | 封装脚本的权限门禁 | 读 `scripts/tools/04_umdh_diff.ps1` | ✅ 存在 `Test-Admin` 检查（退出码 2）与 `Find-Tool 'umdh.exe' / 'gflags.exe'` 检查（退出码 1 / 3） |
 | 封装脚本调用的 UMDH 语法 | 读脚本源码 | ✅ `"-p:" + $pid0` / `"-f:" + $logA`（冒号形式，与官方一致）；差分用 `& $umdh $logA $logB`（两文件形式，与官方一致） |
 | 聚合器接线 | 读 `04_umdh_diff.ps1` | ✅ 正确地传入**文本**日志路径 `logA` / `logB` 给 `umdh_stack_diff.py`，与 3.4 用法一致 |
+| Debugging Tools for Windows 安装 | `winsdksetup.exe /q /features OptionId.WindowsDesktopDebuggers /ceip off /norestart` | ✅ **rc=0**; 落地 `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\`(`umdh.exe` / `gflags.exe` / `symchk.exe` / `cdb.exe` 等; gflags 在 `Debuggers\x64\gflags.exe`, 32 位 umdh 在 `Debuggers\x86`) |
+| `gflags /i <exe> +ust` | 对目标 exe | ✅ **成功**, GlobalFlag 含 `ust=0x1000` |
+| `umdh -p:<pid> -f:<log>` | 对目标进程 | ✅ **能打开进程、导出堆块记录**; 文本格式已确认(见下) |
+| **UMDH 能不能拿到调用栈** | 同上 | ❌ **一律报** `UMDH didn't find any allocations that have stacks collected.` + `Traces could not be callected because the Stack Trace Database is full.` |
+| `-tracedb <SizeInMb>` 是否生效 | `gflags /i <exe> /tracedb 128` | ❌ 在 Win11 26300 上**不写注册表**(`StackTraceDatabaseSize` 全注册表搜不到) |
+| 手写注册表值是否生效 | IFEO 下 `StackTraceDatabaseSize`; `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management` 与 `Control` 下的同名值 | ❌ **无效** |
+| 换轻量目标是否仍 full | 分配量极小的 heapbug | ❌ 同样 full → **不是负载太大导致的** |
+| 真实 UMDH 文本格式 | 看 `results\umdh\hbA.txt` | ✅ 见下方样例 |
+| 解析脚本适配 | `scripts\tools\umdh_stack_diff.py` | ✅ 已改成同时支持**新版**(`N bytes + N at ADDR by BackTraceN`)与**旧版**(表头列位 / 行内 `Size=`)两套规则, 谁先命中用谁; 栈块缺失时优雅退化到 `<未能匹配调用栈>`, 不丢数据、总量仍然正确; 输出多一行 `[格式] A=新版 (...) \| B=新版 (...)`, 明说识别到哪套格式 |
+| 解析脚本验证 | `tools\samples\umdh_sample_{A,B}.txt`(已改成真实格式) | ✅ A 解析出 **3 个分配点 / 5.81 KB**, 净增 **17.89 KB** |
+| 清理 | `gflags /i <exe> 0xFFFFFFFF` | ✅ 官方方式删除该映像的 IFEO 项; 残留的 `StackTraceDatabaseSize` 用 `reg add` 覆盖为 0 |
+
+证据文件: `results\umdh\{hbA.txt, hbB.txt, logA.txt, logB.txt}`
+
+### 真实 UMDH 文本格式（本轮确认，解析器按此适配）
+
+```text
+// REQUESTED bytes + OVERHEAD at ADDRESS by BackTraceID
+//      STACK if not already dumped.
+*- - - - - - - - - - - Heap 28E12430000 Hogs - - - - - - - - - - -
+3C bytes + 34 at 28E12430770 by BackTrace0
+1000 bytes + 30 at 28E124308E0 by BackTrace0
+```
+
+- 三个十六进制数都**没有 `0x` 前缀**。
+- `by BackTraceN` 是栈索引(N 是十进制序号), 不是十六进制。
+- 因为本机拿不到栈, 这些 `BackTrace` 只有编号、没有对应的栈块 —— 解析器因此无法把分配行关联到调用栈, 只能归到 `<未能匹配调用栈>`。
 
 ### 📄【依据官方文档，未在本机实测】
 
-- `gflags /i <映像> +ust` / `-ust` / `/tracedb <MB>` 的实际输出与生效行为。
-- `umdh -p:PID -f:log.txt` 的实际输出格式（是否与 4.1 的官方示例逐字一致）。
-- `umdh log1.txt log2.txt` 的实际差分输出（是否与 4.2 的官方示例逐字一致）。
+- `umdh log1.txt log2.txt` 官方差分的实际输出格式（本轮因取不到栈，没跑出有意义的差分）。
 - `umdh -v log1.txt` 的符号化输出。
 - `umdh -p:PID -g -f:garbage.txt` 的“垃圾块”输出。
-- `/tracedb` 扩到 128 MB 后 UMDH 是否真的不再丢栈。
 - UMDH 对本工程 Qt / QML 目标进程的**覆盖率**（有多少比例的分配被 UMDH 记录到）。
+- `OANOCACHE=1` 对本工程 QML 程序的性能影响量级（决定是否值得在正式测量里开启）。
 
-### ⚠️【仍需在有管理员权限 + 装了 Debugging Tools for Windows 的机器上验证】
+### ⚠️【仍需…验证】
 
-1. 安装 Debugging Tools for Windows 后，确认 `umdh.exe` / `gflags.exe` 的实际路径（是否落在 `Debuggers\x64` 根目录还是 `Debuggers\x64\gflags\` 子目录），必要时调整 `_common.ps1` 的 `Find-Tool` 搜索路径。
-2. `gflags /i <exe> +ust` 是否真的写进了 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\<exe>`（可借用 `08_pageheap.ps1 -Show` 那套读 IFEO 的方式核对）。
-3. 重启目标进程后，UMDH 日志里**是否出现 `BackTrace` 行**——这是 `+ust` 生效的唯一判据。
+1. **UST 数据库机制在现代 Windows 上对本机不可用**（已按“配置问题”逐条排查完）：`+ust` 成功、UMDH 能打开进程，但栈回溯数据库**恒为 full**；`-tracedb` **不写注册表**；手写 IFEO 与系统级同名值**无效**；换分配量极小的轻量目标**同样 full**。→ **本机 UMDH 只能给堆块与大小，栈要靠 WPA/PerfView GUI 或本工程 `etlstack`（见 02 / 05 篇）。**
+2. 换其它 Windows 版本（例如 Win10）重跑，是否仍然 full —— 本轮只测了 Win11 26300。
+3. 栈可用之后，两次日志差分的 `Total increase` 与 `Get-Process` 的 `PrivateMemorySize64` 增量做**定量对照**，量化“UMDH 能解释多少比例的 1 GB”。
 4. `umdh -p:PID -f:log.txt` 在**非管理员**下是否被拒（官方说会拒绝访问）；确认脚本的退出码 4 / 5 分支能被正确触发。
-5. 两次日志差分的 `Total increase` 与 `Get-Process` 的 `PrivateMemorySize64` 增量做**定量对照**，量化“UMDH 能解释多少比例的 1 GB”。
-6. `umdh_stack_diff.py` 对真实 UMDH 文本的解析率（报表里 `<未能匹配调用栈>` 占总量的百分比）——如果占比高，说明格式假设需要修正。
-7. `OANOCACHE=1` 对本工程 QML 程序的性能影响量级（决定是否值得在正式测量里开启）。
 
 ---
 

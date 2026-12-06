@@ -1,0 +1,227 @@
+// 
+// UMDH: Logtime 2026-12-06 10:52 - Machine=XLSW-010101-202 - PID=30392
+// 
+
+// Debug privilege has been enabled.
+// OS version 10.0 
+// 
+// Preparing to dump heap allocations.
+// Only allocations for which the heap manager collected a stack are dumped. Allocations whithout stack are ignored.
+// The stack trace for an allocation is dumped as a list of addresses. They will be resolved to function names at compare time.
+// 
+// Connecting to process 30392 ...
+// Process 30392 opened handle=292.
+// 
+// Loaded modules and symbol info: 
+//    Base Size ModuleName*ModuleTimeStamp*PdbName*PdbId*PdbAge
+//        7FF79E4B0000    8D000 D:\test\Shining_QT\build\bin\heapbug.exe*6b14cd98*D:\test\Shining_QT\build\bin\heapbug.pdb*1b02789213a145f7871e7ff15eeb4d17*2
+//        7FFDD67B0000   26C000 C:\Windows\SYSTEM32\ntdll.dll*a2b84216**00000000000000000000000000000000*0
+//        7FFDD5750000    CB000 C:\Windows\System32\KERNEL32.DLL*28b50dc0*kernel32.pdb*e7d59a8480cec3b15c62a36ad505637e*1
+//        7FFDD3950000   409000 C:\Windows\System32\KERNELBASE.dll*a3ff6954*kernelbase.pdb*4957d45fc8f739b95de0abe1eae2bc1c*1
+// 
+// Loaded modules: 
+//    Base Size Module
+//        7FF79E4B0000    8D000 D:\test\Shining_QT\build\bin\heapbug.exe
+//        7FFDD67B0000   26C000 C:\Windows\SYSTEM32\ntdll.dll
+//        7FFDD5750000    CB000 C:\Windows\System32\KERNEL32.DLL
+//        7FFDD3950000   409000 C:\Windows\System32\KERNELBASE.dll
+// 
+// Process modules enumerated.
+// Debug library initialized ...
+7FFDD67B0000-7FFDD6A1BFFF DBGHELP: ntdll - public symbols  
+        D:\test\Shining_QT\tools\symbols\ntdll.pdb\44294CBD55E8CD67B3D56B689F03152D1\ntdll.pdb
+
+*- - - - - - - - - - Start of data for heap @ 2D040940000 - - - - - - - - - -
+
+REQUESTED bytes + OVERHEAD at ADDRESS by BackTraceID
+     STACK if not already dumped.
+
+*- - - - - - - - - - Heap 2D040940000 Hogs - - - - - - - - - -
+
+3C bytes + 34 at 2D040940770 by BackTrace0
+62 bytes + 3E at 2D0409407E0 by BackTrace0
+30 bytes + 30 at 2D040940880 by BackTrace0
+1000 bytes + 30 at 2D0409408E0 by BackTrace0
+58 bytes + 28 at 2D040941910 by BackTrace0
+168 bytes + 28 at 2D040941990 by BackTrace0
+1D8 bytes + 28 at 2D040941B20 by BackTrace0
+48 bytes + 28 at 2D040941D20 by BackTrace0
+4 bytes + 2C at 2D040941D90 by BackTrace0
+10 bytes + 30 at 2D040941DC0 by BackTrace0
+1D8 bytes + 28 at 2D040941E00 by BackTrace0
+A0 bytes + 30 at 2D040942000 by BackTrace0
+98 bytes + 28 at 2D0409420D0 by BackTrace0
+100 bytes + 30 at 2D040942190 by BackTrace0
+F0 bytes + 30 at 2D0409422C0 by BackTrace0
+1D8 bytes + 28 at 2D0409423E0 by BackTrace0
+100 bytes + 30 at 2D0409425E0 by BackTrace0
+100 bytes + 30 at 2D040942710 by BackTrace0
+100 bytes + 30 at 2D040942840 by BackTrace0
+100 bytes + 30 at 2D040942970 by BackTrace0
+1760 bytes + 30 at 2D040942AA0 by BackTrace0
+100 bytes + 30 at 2D040944230 by BackTrace0
+138 bytes + 28 at 2D040944360 by BackTrace0
+50 bytes + 30 at 2D0409444C0 by BackTrace0
+88 bytes + 28 at 2D040944540 by BackTrace0
+138 bytes + 28 at 2D0409445F0 by BackTrace0
+50 bytes + 30 at 2D040944750 by BackTrace0
+18 bytes + 28 at 2D0409447D0 by BackTrace0
+F0 bytes + 30 at 2D040944810 by BackTrace0
+78C bytes + 34 at 2D040948AA0 by BackTrace0
+238 bytes + 28 at 2D040949260 by BackTrace0
+138 bytes + 28 at 2D0409494C0 by BackTrace0
+50 bytes + 30 at 2D040949620 by BackTrace0
+42 bytes + 2E at 2D0409496A0 by BackTrace0
+88 bytes + 28 at 2D040949710 by BackTrace0
+1D8 bytes + 28 at 2D0409497C0 by BackTrace0
+58 bytes + 28 at 2D0409499C0 by BackTrace0
+88 bytes + 28 at 2D040949A40 by BackTrace0
+D bytes + 33 at 2D040949AF0 by BackTrace0
+20 bytes + 30 at 2D040949B30 by BackTrace0
+48 bytes + 28 at 2D040949B80 by BackTrace0
+10 bytes + 30 at 2D040949BF0 by BackTrace0
+18 bytes + 28 at 2D040949C30 by BackTrace0
+138 bytes + 28 at 2D040949CA0 by BackTrace0
+50 bytes + 30 at 2D040949E00 by BackTrace0
+46 bytes + 2A at 2D040949E80 by BackTrace0
+88 bytes + 28 at 2D040949EF0 by BackTrace0
+4 bytes + 2C at 2D040949FA0 by BackTrace0
+48 bytes + 28 at 2D040949FF0 by BackTrace0
+18 bytes + 28 at 2D04094A060 by BackTrace0
+50 bytes + 30 at 2D04094A0A0 by BackTrace0
+42 bytes + 2E at 2D04094A120 by BackTrace0
+400 bytes + 30 at 2D04094A190 by BackTrace0
+400 bytes + 30 at 2D04094A5C0 by BackTrace0
+628 bytes + 28 at 2D04094A9F0 by BackTrace0
+50 bytes + 30 at 2D04094B040 by BackTrace0
+70 bytes + 30 at 2D04094B0C0 by BackTrace0
+70 bytes + 30 at 2D04094B160 by BackTrace0
+70 bytes + 30 at 2D04094B200 by BackTrace0
+100 bytes + 30 at 2D04094B2A0 by BackTrace0
+100 bytes + 30 at 2D04094B3D0 by BackTrace0
+A0 bytes + 30 at 2D04094B500 by BackTrace0
+98 bytes + 28 at 2D04094B5D0 by BackTrace0
+F0 bytes + 30 at 2D04094B690 by BackTrace0
+130 bytes + 30 at 2D04094B7B0 by BackTrace0
+40 bytes + 30 at 2D04094B910 by BackTrace0
+40 bytes + 30 at 2D04094B980 by BackTrace0
+100 bytes + 30 at 2D04094B9F0 by BackTrace0
+20 bytes + 30 at 2D04094BB20 by BackTrace0
+F0 bytes + 30 at 2D04094BB70 by BackTrace0
+40 bytes + 30 at 2D04094BC90 by BackTrace0
+40 bytes + 30 at 2D04094BD00 by BackTrace0
+40 bytes + 30 at 2D04094BD70 by BackTrace0
+168 bytes + 28 at 2D04094BDE0 by BackTrace0
+100 bytes + 30 at 2D04094BF70 by BackTrace0
+100 bytes + 30 at 2D04094C0A0 by BackTrace0
+168 bytes + 28 at 2D04094C1D0 by BackTrace0
+188 bytes + 28 at 2D04094C360 by BackTrace0
+3C8 bytes + 28 at 2D04094D540 by BackTrace0
+1200 bytes + 30 at 2D04094D930 by BackTrace0
+228 bytes + 28 at 2D04094FB90 by BackTrace0
+100 bytes + 30 at 2D04094FDE0 by BackTrace0
+54 bytes + 2C at 2D04094FF10 by BackTrace0
+27 bytes + 29 at 2D04094FF90 by BackTrace0
+F bytes + 31 at 2D04094FFE0 by BackTrace0
+16 bytes + 2A at 2D040950020 by BackTrace0
+1B bytes + 35 at 2D040950060 by BackTrace0
+14 bytes + 2C at 2D0409500B0 by BackTrace0
+20 bytes + 30 at 2D0409500F0 by BackTrace0
+12 bytes + 2E at 2D040950140 by BackTrace0
+6E bytes + 32 at 2D040950180 by BackTrace0
+4F bytes + 31 at 2D040950220 by BackTrace0
+58 bytes + 28 at 2D0409502A0 by BackTrace0
+1E bytes + 32 at 2D040950320 by BackTrace0
+7C bytes + 34 at 2D040950370 by BackTrace0
+1000 bytes + 30 at 2D040950420 by BackTrace0
+470 bytes + 30 at 2D040951450 by BackTrace0
+160 bytes + 30 at 2D040952300 by BackTrace0
+1F bytes + 31 at 2D040952490 by BackTrace0
+3C bytes + 34 at 2D0409524E0 by BackTrace0
+1D bytes + 33 at 2D040952550 by BackTrace0
+24 bytes + 2C at 2D0409525A0 by BackTrace0
+1B bytes + 35 at 2D0409525F0 by BackTrace0
+1E bytes + 32 at 2D040952640 by BackTrace0
+18 bytes + 28 at 2D040952690 by BackTrace0
+26 bytes + 2A at 2D0409526D0 by BackTrace0
+E bytes + 32 at 2D040952720 by BackTrace0
+47B bytes + 35 at 2D040952760 by BackTrace0
+43 bytes + 2D at 2D040952C10 by BackTrace0
+1D bytes + 33 at 2D040952C80 by BackTrace0
+48 bytes + 28 at 2D040952CD0 by BackTrace0
+13 bytes + 2D at 2D040952D40 by BackTrace0
+18 bytes + 28 at 2D040952D80 by BackTrace0
+1B bytes + 35 at 2D040952DC0 by BackTrace0
+1E bytes + 32 at 2D040952E10 by BackTrace0
+1E bytes + 32 at 2D040952E60 by BackTrace0
+A3 bytes + 2D at 2D040952EB0 by BackTrace0
+17 bytes + 29 at 2D040952F80 by BackTrace0
+1000 bytes + 30 at 2D040953FF0 by BackTrace0
+10000 bytes + 30 at 2D040955020 by BackTrace0
+10000 bytes + 30 at 2D040965050 by BackTrace0
+10000 bytes + 30 at 2D040975080 by BackTrace0
+10000 bytes + 30 at 2D0409850B0 by BackTrace0
+10000 bytes + 30 at 2D0409950E0 by BackTrace0
+10000 bytes + 30 at 2D0409A5110 by BackTrace0
+10000 bytes + 30 at 2D0409B5140 by BackTrace0
+10000 bytes + 30 at 2D0409C5170 by BackTrace0
+10000 bytes + 30 at 2D0409D51A0 by BackTrace0
+10000 bytes + 30 at 2D0409E51D0 by BackTrace0
+10000 bytes + 30 at 2D0409F5200 by BackTrace0
+10000 bytes + 30 at 2D040A05230 by BackTrace0
+10000 bytes + 30 at 2D040A15260 by BackTrace0
+10000 bytes + 30 at 2D040B600A0 by BackTrace0
+10000 bytes + 30 at 2D040B700D0 by BackTrace0
+10000 bytes + 30 at 2D040B80100 by BackTrace0
+10000 bytes + 30 at 2D040B90130 by BackTrace0
+10000 bytes + 30 at 2D040BA0160 by BackTrace0
+10000 bytes + 30 at 2D040BB0190 by BackTrace0
+10000 bytes + 30 at 2D040BC01C0 by BackTrace0
+10000 bytes + 30 at 2D040BD01F0 by BackTrace0
+10000 bytes + 30 at 2D040BE0220 by BackTrace0
+10000 bytes + 30 at 2D040BF0250 by BackTrace0
+10000 bytes + 30 at 2D040C00280 by BackTrace0
+10000 bytes + 30 at 2D040C102B0 by BackTrace0
+10000 bytes + 30 at 2D040C202E0 by BackTrace0
+10000 bytes + 30 at 2D040C30310 by BackTrace0
+10000 bytes + 30 at 2D040C600A0 by BackTrace0
+10000 bytes + 30 at 2D040C700D0 by BackTrace0
+10000 bytes + 30 at 2D040C80100 by BackTrace0
+10000 bytes + 30 at 2D040C90130 by BackTrace0
+10000 bytes + 30 at 2D040CA0160 by BackTrace0
+10000 bytes + 30 at 2D040CB0190 by BackTrace0
+10000 bytes + 30 at 2D040CC01C0 by BackTrace0
+10000 bytes + 30 at 2D040CD01F0 by BackTrace0
+10000 bytes + 30 at 2D040CE0220 by BackTrace0
+10000 bytes + 30 at 2D040CF0250 by BackTrace0
+10000 bytes + 30 at 2D040D00280 by BackTrace0
+10000 bytes + 30 at 2D040D102B0 by BackTrace0
+10000 bytes + 30 at 2D040D202E0 by BackTrace0
+10000 bytes + 30 at 2D040D30310 by BackTrace0
+10000 bytes + 30 at 2D040D40340 by BackTrace0
+10000 bytes + 30 at 2D040D50370 by BackTrace0
+10000 bytes + 30 at 2D040D603A0 by BackTrace0
+10000 bytes + 30 at 2D040D703D0 by BackTrace0
+10000 bytes + 30 at 2D040D80400 by BackTrace0
+10000 bytes + 30 at 2D040D90430 by BackTrace0
+10000 bytes + 30 at 2D040DA0460 by BackTrace0
+10000 bytes + 30 at 2D040DB0490 by BackTrace0
+
+*- - - - - - - - - - End of data for heap @ 2D040940000 - - - - - - - - - -
+
+
+*- - - - - - - - - - Start of data for heap @ 2D03EF60000 - - - - - - - - - -
+
+REQUESTED bytes + OVERHEAD at ADDRESS by BackTraceID
+     STACK if not already dumped.
+
+*- - - - - - - - - - Heap 2D03EF60000 Hogs - - - - - - - - - -
+
+
+*- - - - - - - - - - End of data for heap @ 2D03EF60000 - - - - - - - - - -
+
+Warning: 
+Warning: UMDH didn't find any allocations that have stacks collected.
+Warning: Traces could not be callected because the Stack Trace Database is full.
+Warning: Increase the size of the Stack Trace Database using GFLAGS.
+Warning: 

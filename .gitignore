@@ -108,3 +108,30 @@ Testing/
 
 # 零 PATH 依赖验证的中间产物 (脚本可重新生成)
 /results/chain_nopath/vad_image_*.json
+
+
+# -----------------------------------------------------------------------------
+# 第二轮实测新增的忽略规则
+
+# etlstack (.NET 8 工具) 的构建产物
+/src/tools/etlstack/bin/
+/src/tools/etlstack/obj/
+
+# WPR 采集产物: 单份 ETL 110 MB, ETLX 115 MB, CSV 315 MB, 只保留 harness 日志当证据
+/results/wpr_admin/*.etl
+/results/wpr_admin/*.etlx
+/results/wpr_admin/*.csv
+/results/wpr_admin/*.NGENPDB/
+
+# UMDH 完整堆转储: 6.5 MB / 7.9 MB, 由 umdh 重新采集即可复现
+# (小体积的 hbA/hbB/log1/log2 保留, 它们是真实 UMDH 文本格式的取证)
+/results/umdh/logA.txt
+/results/umdh/logB.txt
+
+# 本轮实测的中间产物 (可由脚本重新生成)
+/results/memtrack_file_line/
+
+# 大体积的堆/地址快照: 由 validate_chain.ps1 重新生成
+/results/chain/vad_*.json
+/results/chain/memtrack_*.json
+/results/chain/harness_*.json

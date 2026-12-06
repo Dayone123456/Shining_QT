@@ -303,21 +303,33 @@ gflags /p
 ## 6. 本次预研的验证结果
 
 
-### ✅【已实测】—— 本机（2026-12-06，非管理员）
+### ✅【已实测】—— 本轮（2026-12-06，管理员）
+
+> 第 2 节"本机现状"是上一轮非管理员环境下的只读核实结果, 本轮已变(管理员权限, 并已安装 Debugging Tools for Windows)。
+> 本轮新增的行标 **（本轮）**。
 
 | 验证项 | 方法 | 结果 |
 | --- | --- | --- |
-| `gflags.exe` 是否可用 | `Get-Command gflags.exe` | ❌ 不在 PATH |
-| Debugging Tools 是否安装 | `Test-Path '...\Windows Kits\10\Debuggers'` | ❌ 目录不存在 |
-| `cdb.exe` / `windbg.exe` | `Get-Command` | ❌ 不存在 |
-| 管理员 | `WindowsPrincipal.IsInRole(Administrator)` | ❌ False |
+| `gflags.exe` 是否可用（上一轮） | `Get-Command gflags.exe` | ❌ 不在 PATH；**本轮已安装**，见下 |
+| Debugging Tools 是否安装（上一轮） | `Test-Path '...\Windows Kits\10\Debuggers'` | ❌ 目录不存在；**本轮已安装**，见下 |
+| `cdb.exe` / `windbg.exe`（上一轮） | `Get-Command` | ❌ 不存在；**本轮已安装**，见下 |
+| 管理员（上一轮） | `WindowsPrincipal.IsInRole(Administrator)` | ❌ False；**本轮已是管理员** |
 | 封装脚本的权限门禁 | 读 `08_pageheap.ps1` 源码 | ✅ `Test-Admin` 检查（退出码 2）；`Find-Tool 'gflags.exe'` 检查（退出码 1） |
 | 封装脚本的命令拼装 | 读源码 | ✅ 标准页堆用 `& $gflags /i $exe +hpa`；完整页堆用 `& $gflags /p /enable $exe /full`；关闭用 `/p /disable` + `/i -hpa` —— **与官方写法一致** |
 | 封装脚本的 IFEO 读取路径 | 读源码 | ✅ `HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\<exe 文件名>` |
+| **Debugging Tools 安装（本轮）** | `winsdksetup.exe /q /features OptionId.WindowsDesktopDebuggers /ceip off /norestart` | ✅ **rc=0**; 落地 `C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\`(`gflags.exe` / `cdb.exe` / `windbg.exe` 等) |
+| **`gflags /i heapbug.exe +hpa`（本轮）** | — | ✅ 输出 `hpa - Enable page heap`, GlobalFlag = **0x02000000** |
+| **越界写是否复现（本轮）** | cdb 下跑 heapbug `overflow` | ✅ **已复现**, 抓到栈 `heapbug!do_overflow+0x68` |
+| **重复释放（本轮）** | cdb 下跑 heapbug `doublefree` | ✅ `VERIFIER STOP 0000000000000007: pid 0x93E8: block already freed` + `000002490B771000 : Heap handle` / `000002490B77ABC8 : Heap block` / `0000000000000080 : Block size` / `This verifier stop is not continuable. Process will be terminated` + 栈 `ntdll!RtlDebugFreeHeap+0x37` → `heapbug!do_doublefree+0xa3` |
+| **use-after-free（本轮）** | cdb 下跑 heapbug `uaf` | ✅ 抓到栈 `heapbug!do_uaf+0xa0` |
+| **坑: cdb 首次断点不在违规处（本轮）** | — | ⚠️ cdb 启动时先断在 `ntdll!LdrpDoDebuggerBreak`(verifier.dll 初始化), **必须先 `g`** 才能到违规点 → `-c "g; .echo ===BREAK_HERE===; k; .echo ===END===; q"` |
+| **堆违规触发器（本轮）** | `src\tools\heapbug\heapbug.cpp` | ✅ 新增, 模式 `overflow` / `doublefree` / `uaf` / `leak` / `loop <ms>` / `--list`, 已接入 CMakeLists(`/MT` 静态 CRT、`/utf-8 /W4 /permissive- /Zi` + `/DEBUG`)。**坑**: 必须用 `GetProcessHeap()` 的**默认进程堆** —— PageHeap 只接管默认堆, 用 `HeapCreate` 私有堆时 **PageHeap 明明 enabled 但越界写完全没被检测**; 另一个坑是漏 `#include <stdlib.h>` 导致 `atoi` 未声明、编译失败, 跑起来的还是旧二进制 |
+
+证据: `results\pageheap\{ph_overflow.txt, ph_doublefree.txt, ph_uaf.txt}`
 
 ### 📄【依据官方文档，未在本机实测】
 
-- `gflags /i <exe> +hpa` / `-hpa` / `+02000000` / `-02000000` 的实际输出。
+- `gflags /i <exe> -hpa` / `+02000000` / `-02000000` 的实际输出（本轮只测了 `+hpa`）。
 - `gflags /p /enable <exe> /full` 与 `gflags /p /disable <exe>` 的实际输出。
 - `gflags /p` 列表里 `traces` / `full traces` 的确切排版（参考文档 B5 仍是未核实项）。
 - 应用自身打印的 `page heap enabled with flags (traces )` / `(full traces )` 实际格式。
@@ -325,16 +337,16 @@ gflags /p
 - **页堆违规在无调试器时具体写哪个事件日志 / 事件 ID**（参考文档 B4 仍未核实——官方示例只覆盖“调试器下中断”这一条路径）。
 - `!heap -p -a <地址>` 的实际输出排版（参考文档 B1）。
 
-### ⚠️【仍需在有管理员权限 + 装了 Debugging Tools for Windows 的机器上验证】
+### ⚠️【仍需…验证】
 
 1. `gflags /p /enable <exe> /full` 写 IFEO 后，**重启目标程序**，确认 stdout 出现 `page heap enabled with flags (full traces )`。
 2. `gflags /p` 的列表里该 exe 是否显示 `full traces`。
 3. **本工程的目标程序在完整页堆下能不能跑起来**——Qt/QML 加载大图时的提交量会放大多少倍（官方只说“显著”，没给数字）。
-4. 故意写一个越界（可用 harness 的测试路径），确认能复现 `VERIFIER STOP 00000008: corrupted suffix pattern`，并用 `kb` + `!heap -p -a` 拿到写入者与分配者。
-5. **无调试器**时跑同一个越界，确认是否真的在 **Application 日志**留下 “Application Error” / WER 条目，并记录**具体事件 ID**（补齐参考文档 B4）。
-6. `gflags /p /disable <exe>` 之后，确认 **IFEO 注册表项被删除**（不是只清了标志位）。
-7. `+ust`（第 04 篇）与 `+hpa`（本篇）**分两次跑**的对比：各自的开销量级，以及哪一次先给出可行动结论。
-8. 页堆与 AppVerifier（第 06 篇 `-enable Heaps`）在同一个 bug 上**结论是否一致**。
+4. **无调试器**时跑同一个越界，确认是否真的在 **Application 日志**留下 “Application Error” / WER 条目，并记录**具体事件 ID**（补齐参考文档 B4）。
+5. `gflags /p /disable <exe>` 之后，确认 **IFEO 注册表项被删除**（不是只清了标志位）。
+6. `+ust`（第 04 篇）与 `+hpa`（本篇）**分两次跑**的对比：各自的开销量级，以及哪一次先给出可行动结论。
+7. 页堆与 AppVerifier（第 06 篇 `-enable Heaps`）在同一个 bug 上**结论是否一致**——本轮两边各自复现了越界与重复释放, 但**没有做逐条对照**。
+8. `!heap -p -a <地址>` 在完整页堆下的实际输出排版。
 
 ---
 

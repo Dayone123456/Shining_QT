@@ -105,11 +105,18 @@ set_target_properties(pdbfetch PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "bin"
 )
 
+# 堆违规触发器: 给 Application Verifier / PageHeap 提供真实的检测目标
+add_executable(heapbug src/tools/heapbug/heapbug.cpp)
+set_target_properties(heapbug PROPERTIES
+    WIN32_EXECUTABLE FALSE
+    RUNTIME_OUTPUT_DIRECTORY "bin"
+)
+
 if(MSVC)
     # 这几个独立工具用静态 CRT, 便于注入到各种宿主程序里而不依赖运行库部署。
     # 注意: Qt 相关目标必须用默认 (动态) CRT, 否则与 Qt DLL 的 CRT 状态不一致,
     # 会出现堆损坏式的随机崩溃。
-    set_property(TARGET memvad MemTrack memtrack_inject pdbfetch
+    set_property(TARGET memvad MemTrack memtrack_inject pdbfetch heapbug
                  PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     target_compile_options(memvad PRIVATE /utf-8 /W4 /permissive- /Zi)
     target_link_options(memvad PRIVATE /DEBUG)
@@ -121,6 +128,8 @@ if(MSVC)
     target_link_options(pdbfetch PRIVATE /DEBUG)
     target_compile_options(symaddr PRIVATE /utf-8 /W4 /permissive- /Zi)
     target_link_options(symaddr PRIVATE /DEBUG)
+    target_compile_options(heapbug PRIVATE /utf-8 /W4 /permissive- /Zi)
+    target_link_options(heapbug PRIVATE /DEBUG)
 endif()
 
 # ---------------------------------------------------------------------------
