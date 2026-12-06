@@ -1,0 +1,49 @@
+﻿UMDH dump file: sample2.ump
+Type:  Process ID:  Thread ID:  Address:  Size:  Flags:
+----------------------------------------------------------------------------
+00000000  00007FFD  00001234  0x000001F4C0000000  0x04000000  00010000
+00000000  00007FFD  00001234  0x000001F4C0400000  0x04000000  00010000
+00000000  00007FFD  00001234  0x000001F4C0800000  0x04000000  00010000
+00000000  00007FFD  00001234  0x000001F4C0C00000  0x04000000  00010000
+00000000  00007FFD  00001234  0x000001F4C1000000  0x04000000  00010000
+
+Stack trace for allocation at 0x000001F4C0000000:
+  0x00007FFDD43150D9  ucrtbase!malloc_base
+  0x00007FFCDD165B15  Qt6Gui!QImageData::create
+  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
+  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
+  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+
+Stack trace for allocation at 0x000001F4C0400000:
+  0x00007FFDD43150D9  ucrtbase!malloc_base
+  0x00007FFCDD165B15  Qt6Gui!QImageData::create
+  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
+  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
+  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+
+Stack trace for allocation at 0x000001F4C0800000:
+  0x00007FFDD43150D9  ucrtbase!malloc_base
+  0x00007FFCDD165B15  Qt6Gui!QImageData::create
+  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
+  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
+  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+
+Stack trace for allocation at 0x000001F4C0C00000:
+  0x00007FFDD43150D9  ucrtbase!malloc_base
+  0x00007FFCDD165B15  Qt6Gui!QImageData::create
+  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
+  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
+  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+
+Stack trace for allocation at 0x000001F4C1000000:
+  0x00007FFDD43150D9  ucrtbase!malloc_base
+  0x00007FFCDD165B15  Qt6Gui!QImageData::create
+  0x00007FFCDD164D0C  Qt6Gui!QImage::copy
+  0x00007FFCCB58393A  Qt6Quick!QSGRhiSupport::grabAndBlockInCurrentFrame
+  0x00007FFCCB56871F  Qt6Quick!QSGRenderLoop::cleanup
+
+Stack trace for allocation at 0x000001F4C1400000:
+  0x00007FFDD43150D9  ucrtbase!malloc_base
+  0x00007FFD1BD37AC3  Qt6Core!QArrayData::allocate1
+  0x00007FFD1BCD1980  Qt6Core!QByteArray::reallocData
+  0x00007FFD1BCD2CAE  Qt6Core!QByteArray::resize

@@ -85,6 +85,9 @@ Testing/
 *.err
 /results/inj_harness.*
 
+# 本地运行时脚本与草稿
+/.minimax/
+
 # 原始 VAD 地址快照: 单份 300 KB+, 可由 scripts/validate_chain.ps1 重新生成。
 # 需要留档对比的那几份用 git add -f 强制加入。
 /results/chain/vad_image_*.json

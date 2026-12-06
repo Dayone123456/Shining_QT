@@ -5,16 +5,16 @@
 
 ---- 按调用点汇总 (按分配总量) ----
 [1.00 GB / 存活 1.00 GB / 16 次] Qt6Gui!QImageData::create
-      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
-      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
-      0x7FF6D0D7AA05  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FF6572A7969  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6572ACA84  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6572AAD55  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
       0x7FFDD43150D9  ucrtbase!malloc_base
-      0x7FFCAE325B15  Qt6Gui!QImageData::create
-      0x7FFCAE317299  Qt6Gui!QImage::QImage
+      0x7FFC7F4E5B15  Qt6Gui!QImageData::create
+      0x7FFC7F4D7299  Qt6Gui!QImage::QImage
 [256.00 MB / 存活 0 B / 16 次] Qt6Core!QArrayData::allocate1
-      0x7FF6D0D77619  multipage_harness!memtrack::`anonymous namespace'::captureFrames
-      0x7FF6D0D7C734  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
-      0x7FF6D0D7AA05  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FF6572A7969  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6572ACA84  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6572AAD55  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
       0x7FFDD43150D9  ucrtbase!malloc_base
-      0x7FFCCB5B7AC3  Qt6Core!QArrayData::allocate1
-      0x7FFCCB551980  Qt6Core!QByteArray::reallocData
+      0x7FFCAA7F7AC3  Qt6Core!QArrayData::allocate1
+      0x7FFCAA791980  Qt6Core!QByteArray::reallocData

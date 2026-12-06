@@ -1,0 +1,210 @@
+﻿# 00. 离线机准备
+
+> 目标: 拿到一台**不能上网**的 Windows 电脑, 把整套内存追踪流程跑起来。
+> 这一篇是所有其他篇的前置。
+
+## 1. 需要先想清楚的三件事
+
+### 1.1 权限分三档
+
+| 档位 | 能做什么 | 怎么拿 |
+|---|---|---|
+| **普通用户** | 自研 memvad / memtrack、VMMap、Process Explorer、PerfView 分析已有 ETL | 直接跑 |
+| **普通用户 + 目标进程同用户** | 注入 memtrack (CreateRemoteThread) | 直接跑, 不需要管理员 |
+| **管理员** | WinDbg !heap、UMDH、gflags/PageHeap、AppVerifier、WPR 采集、ProcMon 采集 | UAC 提权 |
+
+**本工程实测**: 目标进程与工具**同用户**时, 注入不需要管理员
+(OpenProcess 拿到 PROCESS_CREATE_THREAD|PROCESS_VM_WRITE|PROCESS_VM_READ 即可)。
+但一旦要 gflags 写 HKLM 的 Image File Execution Options, 就必须管理员。
+
+### 1.2 符号必须提前抓, 而且要抓两套
+
+一套是**系统符号**(ntdll/kernel32/ucrtbase 等), 从微软符号服务器抓;
+另一套是**你自己程序的 PDB**, 必须从构建机归档。
+
+第二套经常被忽略, 但它才是最终能把调用栈落到"你自己的哪个函数"的东西。
+
+### 1.3 工具本体也要提前抓
+
+见第 4 节的"联网机一次性准备"。
+
+## 2. 系统符号的离线化
+
+### 2.1 联网机抓一次
+
+```powershell
+# 抓预置的系统模块符号 (ntdll/kernel32/kernelbase/ucrtbase/vcruntime140/msvcp140/win32u/combase)
+powershell -ExecutionPolicy Bypass -File scripts\tools\00_fetch_symbols.ps1
+
+# 顺带抓你自己程序的符号 (需要 Release 也带 PDB, 见第 3 节)
+powershell -ExecutionPolicy Bypass -File scripts\tools\00_fetch_symbols.ps1 -TargetExe .\build\bin\your_app.exe
+```
+
+产出目录: tools\symbols\, 目录结构与符号服务器一致:
+
+```
+tools\symbols\
+  ntdll.pdb\
+    44294CBD55E8CD67B3D56B689F03152D1\
+      ntdll.pdb
+  kernel32.pdb\
+    ...
+```
+
+> **本工程实测**: 本机 ntdll.pdb 的 GUID/Age = 44294CBD55E8CD67B3D56B689F03152D1,
+> sha256 = 26D65EE88992AD9C3B258142F7DD3AAC3B56F9E271587D9043D01DAB3552163C,
+> 大小 1,921,024 字节。用 DbgHelp 枚举出 **6225 个** ntdll 内部符号, 缓存可用。
+
+### 2.2 离线机怎么用
+
+```powershell
+# 只查本地目录, 完全不联网 (不要写 srv* 元素)
+$env:_NT_SYMBOL_PATH = "D:\test\Shining_QT\tools\symbols"
+```
+
+官方《Symbol Path》文档里的合法写法只有这些, **注意没有 srvCache***:
+
+| 写法 | 含义 | 离线能用吗 |
+|---|---|---|
+| C:\Dir | 纯本地目录 | 可以 |
+| srv* | 用默认符号服务器, 不落地缓存 | 会联网 |
+| srv*C:\Cache*https://... | 在线取并缓存 | 会联网 |
+| cache*C:\Dir; | 缓存到指定目录 | 只写缓存位置 |
+
+调试器命令行等价写法:
+
+```cmd
+cdb -sins -y "D:\Symbols" -c "!heap -stat; q" -logo out.txt
+```
+- -sins: 忽略符号路径环境变量(只影响环境变量, 不影响 -y)
+- -y: 命令行指定符号路径, 优先级高于环境变量
+
+### 2.3 怎么确认符号真的能用
+
+**判据是"能不能解析出符号", 不是"文件在不在"**。本工程的 pdbfetch 用 DbgHelp
+(SymLoadModuleEx + SymEnumSymbols) 做权威校验:
+
+```powershell
+.\build\bin\pdbfetch.exe --cache tools\symbols --verify C:\Windows\System32\ntdll.dll
+```
+
+输出里"枚举出 N 个符号"就说明缓存可用。文件存在但 GUID 不匹配(比如系统升级过)
+同样会解析失败, 所以必须用这个命令验。
+
+## 3. 你自己程序的 PDB(最容易漏的一环)
+
+### 3.1 Release 构建默认没有 PDB
+
+MSVC 的 Release 默认关掉调试信息, 链接时也不生成 PDB。**没有 PDB, 任何调用栈归因都只能停在
+"模块!导出名" 这一层, 落不到你自己的函数。**
+
+要让 Release 也带 PDB, 在链接阶段加:
+
+```cmake
+target_compile_options(your_app PRIVATE /Zi)
+target_link_options(your_app PRIVATE /DEBUG)
+```
+
+(MSVC 等价: /O2 /Zi 编译 + /DEBUG 链接。)
+
+### 3.2 PDB 必须和 exe 放同一目录
+
+调试器默认在 exe 旁边找同名 PDB。归档时把 your_app.pdb 和 your_app.exe 一起拷走。
+如果 exe 改名了, 链接器会在 PDB 里写入原始名字, 路径对不上就找不到。
+
+### 3.3 归档清单(每次发版都做)
+
+| 文件 | 为什么 |
+|---|---|
+| your_app.exe | 被测对象 |
+| your_app.pdb | 符号 |
+| Qt 运行库 | Qt6Core.dll / Qt6Gui.dll / Qt6Quick.dll / Qt6Qml.dll ... |
+| 插件目录 | imageformats / platforms / styles ... |
+
+### 3.4 关于 Qt 自己的符号(现实很残酷)
+
+**本工程实测**: D:\Qt\6.8.3\msvc2022_64\bin\Qt6Gui.dll 与 Qt6Quick.dll
+**都没有 CodeView 记录**, 也就是官方预编译 Qt 包里既没有 PDB 引用也没有 PDB 文件。
+
+后果:
+- Qt 内部帧只能解析到**导出名**: Qt6Gui!QImageData::create、Qt6Quick!QSGRenderLoop::cleanup
+- 拿不到 "文件:行"
+- 调试版 Qt (Qt6Guid.dll) 同样没有 CodeView 记录
+
+所以:
+- **要定位到"你自己的哪个函数"** 必须有你自己的 PDB
+- **要定位到"Qt 的哪个内部函数"** 到导出名这一层就够了, 本工程的实测就是靠这一层
+  定位到 Qt6Gui!QImageData::create 的
+
+## 4. 联网机一次性准备(工具本体)
+
+```powershell
+# 抓 Sysinternals / PerfView / Detours 源码, 并把 SHA256 回填到 lock 文件
+powershell -ExecutionPolicy Bypass -File tools\setup\fetch_tools.ps1 -UpdateHash
+```
+
+产出: tools\thirdparty\
+
+| 内容 | 大小 | 用途 |
+|---|---|---|
+| sysinternals\ | 约 375 MB | VMMap / Process Explorer / ProcDump / RAMMap |
+| perfview\PerfView.exe | 约 23 MB | ETW 采集与堆栈分析 |
+| detours\Detours-main\ | 约 1 MB | Detours 源码(需 nmake 编译) |
+
+> **本工程实测**: Sysinternals 官方现在发的是 SysinternalsSuite.zip, **实测 374,682,911 字节**
+> (不是早年流传的几十 MB), 离线拷贝时留够空间。
+> 下载后 SHA256 已回填到 tools/setup/tools.lock.json, 离线机可用 verify_tools.ps1 校验。
+
+需要**管理员安装**的(无法靠拷贝离线复用, 必须在联网机装好再带过去):
+
+| 工具 | 安装方式 | 用途 |
+|---|---|---|
+| Debugging Tools for Windows | winsdksetup.exe /features Debuggers /q /ceip off /norestart | cdb / umdh / gflags |
+| Windows Performance Toolkit | adksetup.exe /features Windows Performance Toolkit /q /ceip off | WPR UI + WPA |
+| Application Verifier | 随 Windows SDK | appverif.exe |
+
+### 4.1 离线机自检
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\setup\verify_tools.ps1
+```
+
+输出一张"手段 → 是否可用"的矩阵, 缺什么一目了然。
+
+## 5. 把整个工程搬到离线机
+
+```
+需要拷走的:
+  build\bin\*.exe            (自研工具, 或者在离线机重新编)
+  build\bin\MemTrack.dll
+  tools\symbols\             (系统符号缓存)
+  tools\thirdparty\          (第三方工具)
+  你的应用 exe + pdb + Qt 运行库
+不需要拷走的:
+  build\                      (中间产物)
+  tools\thirdparty\_downloads\  (下载归档, 可删)
+```
+
+## 6. 离线机上的第一轮自检(10 分钟)
+
+按这个顺序跑, 每一步都该看到明确的成功信号:
+
+```powershell
+# 1) 自研工具能跑
+.\build\bin\memvad.exe --self --json s1.json --text s1.txt
+
+# 2) 符号缓存可用 (应该报"枚举出 N 个符号")
+.\build\bin\pdbfetch.exe --cache tools\symbols --verify C:\Windows\System32\ntdll.dll
+
+# 3) 第三方工具在位
+.\tools\thirdparty\sysinternals\vmmap.exe /accepteula /?
+
+# 4) 端到端: 造 1 GB 泄漏并归因
+powershell -ExecutionPolicy Bypass -File scripts\validate_chain.ps1 -Mode image -Steps 16
+
+# 5) 官方手段(需要管理员)
+powershell -ExecutionPolicy Bypass -File scripts\tools\02_wpr_ram_trace.ps1 -Profile VirtualAllocation -DurationSec 30
+```
+
+第 4 步是**整个流程的标尺**: 它会自己造出 1 GB 泄漏, 然后把 1 GB 指到
+Qt6Gui!QImageData::create。如果这一步在你的离线机上跑不通, 后面所有官方工具都无从谈起。

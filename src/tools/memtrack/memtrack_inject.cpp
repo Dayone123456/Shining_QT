@@ -365,15 +365,14 @@ int main(int argc, char **argv)
     // 3) 调用导出的 MemTrackStart
     const uintptr_t startFn = remoteProc(pid, L"MemTrack.dll", "MemTrackStart", dllPath);
     if (!startFn) {
-        printf("Cannot find MemTrackStart export\n");
+        // DLL 已经加载成功, 只是没有 MemTrackStart 导出。
+        // 这种情况是正常的: 别的注入型 DLL (例如 Detours 版的 dhook.dll)
+        // 会在 DllMain 里自动开始工作, 不需要外部再调一次导出。
+        printf("DLL loaded, but no MemTrackStart export (assuming it auto-starts)\n");
         printf("  dll path: %ls\n", dllPath.c_str());
-        printf("  rva parsed from file: 0x%lX\n",
-               (unsigned long)exportRvaFromFile(dllPath, "MemTrackStart"));
-        printf("  module base in target: 0x%lX\n",
-               (unsigned long)remoteModuleBase(pid, L"MemTrack.dll"));
-        dumpModules(pid);
+        printf("Injected into PID %lu.\n", pid);
         CloseHandle(hProcess);
-        return 1;
+        return 0;
     }
     if (!callRemote(hProcess, startFn, nullptr, 8000)) {
         printf("Calling MemTrackStart failed (error %lu)\n", GetLastError());

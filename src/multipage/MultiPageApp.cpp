@@ -90,34 +90,14 @@ void MultiPageApp::navigate(const QString &pageName)
         qWarning("[multipage] StackView 还没接上");
         return;
     }
-    QQmlComponent *comp = nullptr;
-    if (m_options.leakMode == QLatin1String("component")) {
-        // 泄漏模式: 每次都新建组件且不缓存
-        comp = new QQmlComponent(m_engine, pageUrl(pageName), this);
-    } else {
-        for (QQmlComponent *c : m_leakedComponents) {
-            if (c->url().fileName() == pageFileName(pageName)) {
-                comp = c;
-                break;
-            }
-        }
-        if (!comp) {
-            comp = new QQmlComponent(m_engine, pageUrl(pageName), this);
-            m_leakedComponents.append(comp);
-        }
+    // StackView 的 QML 接口只暴露 JS 可调用的 push(url) / replace(url) 重载,
+    // C++ 侧 invokeMethod("push", Q_ARG(QObject*, item)) 匹配不到任何重载,
+    // QML 引擎会报 "No such method StackView::push(QObject *)" 然后什么都不做。
+    // 所以统一走 Main.qml 里声明的 navigate() 函数, 用 replace() 让旧页被销毁。
+    const QVariant arg = QVariant::fromValue(pageUrl(pageName));
+    if (!QMetaObject::invokeMethod(m_window, "navigate", Q_ARG(QVariant, arg))) {
+        qWarning("[multipage] navigate(%s) 调用失败", qPrintable(pageName));
     }
-    if (!comp || comp->isError()) {
-        qWarning("[multipage] 组件创建失败: %s",
-                 comp ? qPrintable(comp->errorString()) : "null");
-        return;
-    }
-    QObject *item = comp->create();
-    if (!item) {
-        qWarning("[multipage] 实例化失败");
-        return;
-    }
-    // 页面切换: 栈里只保留当前页, 旧页会被销毁 (正常路径)
-    QMetaObject::invokeMethod(m_stack, "push", Q_ARG(QObject *, item));
 
     if (m_window)
         m_window->grabWindow();   // 触发一次真实渲染, 让场景图资源落地
