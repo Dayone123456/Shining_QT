@@ -274,7 +274,57 @@ python scripts\verify_blind_leak.py \
 
 ---
 
-## 7. 相关文档
+## 7. 复现性核对(全新克隆, 2026-12-07)
+
+在**全新克隆**里把这套盲测又跑了一遍, 核对"远端提交 + 报告产物能不能完整复现"。
+
+```
+克隆: git clone --branch qt_memory_test --single-branch git@github.com:Dayone123456/Shining_QT.git
+HEAD: 9e1edb5  (= origin/qt_memory_test = 本地工作区, 三者一致; 克隆后工作区干净)
+编译: 从零 cmake + ninja + windeployqt, 18.7 秒, 7 个 exe + PDB 齐全
+跑分: python scripts\tools\10_blind_leak_test.py --seeds 32   (32 轮 + 1 轮对照, 8.5 分钟)
+```
+
+### 7.1 完全可复现的部分
+
+| 项 | 结果 |
+|---|---|
+| 通过率 | **32/32 = 100%**, 与原跑一致 |
+| 每轮 verdict | **32/32 相同** |
+| 四条判据(C1/C2/C3/C4)逐条 | **32/32 相同** |
+| 命中的 (模块, 符号) | **32/32 相同** |
+| 混淆矩阵**对角线** | **完全一致**(image 10/10、component 6/6、object 10/10、window 6/6) |
+| 真值文件 `truth/gt.json` | **32/32 逐字节相同** —— 种子→计划的派生是完全确定的 |
+| 对照组噪声地板 | `Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId` **11.39 MB, 两次完全一致** |
+
+### 7.2 不能逐字节复现的部分(以及为什么)
+
+| 产物 | 抖动 | 原因 |
+|---|---|---|
+| 命中站点的存活字节 | 中位偏差 **1.54%**, 90 分位 14.29%, 最大 **40.85%**(seed 15 window: 7.89 → 11.11 MB) | 进程布局/ASLR 与 Qt 内部一次性分配会变。`object` 签名尤其明显: V4 执行引擎内存池的实际大小与"引擎当时做了多少工作"有关(92.05 → 70.58 MB) |
+| `tool/summary.json` / `summary.md` | 站点名与存活字节随上面一起抖 | 它就是上面那条的产物 |
+| `tool/harness.json` / `harness.log` | 每次采样的 commit / workingSet 数值不同 | 内存快照本身就是运行期数据 |
+| `tool/trace.json` | 地址与记录条数不同(264 vs 269 条) | 分配地址每次不同; 记录数会差几条(引擎启动期的一次性分配) |
+| `report.json` / `report.md` | 多一个生成时间戳 | 每次生成必然不同 |
+
+### 7.3 一处必须写下来的差异: 非对角线抖动了一格
+
+原跑 `object` 行是 `[0, 0, 10, 0]`, 复现是 `[1, 0, 10, 0]` —— seed 16(object 轮)里,
+Qt6Gui 的位图站点存活 **8.79 MB**(对照组同一站点 **0.00 MB**),
+顺手也越过了 image 签名的量级下限(2 MB)与判别阈值, 于是"image"那一列也记了一次命中。
+
+**结论本身没变**: 该轮的真实签名(object)仍然 10/10 全中, verdict 仍是 PASS。
+这说明两件事:
+
+1. **对角线是稳的, 非对角线对运行期噪声敏感** —— 评分的*结论*可复现, *计数*不可逐字节复现;
+2. 判据留的余量是够的: 32 轮里只有 1 轮出现这种边界重叠, 且**不影响任何一轮的 PASS/FAIL**。
+
+> 这也是为什么本节只把"结论层"(verdict / 判据 / 命中站点 / 对角线)当作可复现指标,
+> 报告里的原始字节数只当"当次的观测值", 不当常量。
+
+---
+
+## 8. 相关文档
 
 - `docs/windows-memory-investigation-report.md` —— 总报告(第 4.10 节是本轮摘要)
 - `docs/runbooks/09-memvad-memtrack-selfbuilt.md` —— 自研主线 runbook(第 5 节有落盘死锁这个坑)

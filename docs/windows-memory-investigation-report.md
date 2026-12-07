@@ -661,14 +661,47 @@ memtrack 的**周期落盘线程**在持有 `g_mutex` 的情况下拷贝 `std::v
 (已用二进制检索逐个确认)。所以这一条**不是符号不够, 是命令在用户态不可用**。
 
 证据: `results\windbg\heap_types_stat.txt`(有符号)、`heap_no_pdb_types.txt`(无符号对照)、
-`heap_x_heap_l.txt`(~-x` / `-l`)、`heap_pageheap_p_unavailable.txt~B@(`!heap -p` 不可用)、
+`heap_x_heap_l.txt`(`!heap -x` / `!heap -l`)、`heap_pageheap_p_unavailable.txt`(`!heap -p` 不可用)、
 `heap_pageheap_dph_types.txt`(`_DPH_*` 缺类型)。
+
+### 4.12 独立复现核对: 全新克隆里重跑 32 轮(2026-12-07)
+
+`e79e079` 提交之后, 在**仓库之外**做了一个全新克隆, 从零编译并重跑同一套盲测,
+回答一个容易被含糊过去的问题: **这个结论是不是只在我这台机器、这个工作区里成立?**
+
+```powershell
+git clone --branch qt_memory_test --single-branch git@github.com:Dayone123456/Shining_QT.git
+```
+HEAD = `9e1edb5` = `origin/qt_memory_test` = 本地工作区, 三者一致; 克隆后工作区干净。
+从零 cmake + ninja + windeployqt 编译 18.7 秒, 7 个 exe + PDB 齐全;
+`python scripts\tools\10_blind_leak_test.py --seeds 32` 跑 8.5 分钟。
+
+| 项 | 结果 |
+|---|---|
+| 通过率 | **32/32 = 100%**, 与原跑一致 |
+| 每轮 verdict / 四条判据 / 命中站点 | **32/32 相同** |
+| 混淆矩阵对角线 | **完全一致**(image 10/10、component 6/6、object 10/10、window 6/6) |
+| 真值文件 `truth/gt.json` | **32/32 逐字节相同** —— 种子到计划的派生完全确定 |
+| 对照组噪声地板 | `Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId` 11.39 MB, 两次完全一致 |
+
+不能逐字节复现的是**原始字节数**而不是**结论**: 命中站点存活量中位偏差 1.54%,
+90 分位 14.29%, 最大 40.85%(seed 15 window 7.89 → 11.11 MB)。原因见
+[blind-leak-verification.md](blind-leak-verification.md) 第 7 节。
+
+有一处差异必须写下来: 复现里 `object` 行的非对角线多了一格(`[0,0,10,0]` → `[1,0,10,0]`)——
+seed 16 里 Qt6Gui 位图站点存活 8.79 MB(对照组 0.00 MB), 顺手越过了 image 签名的量级下限与判别阈值。
+该轮真实签名(object)仍然 10/10 全中, verdict 仍是 PASS, **不影响任何一轮的 PASS/FAIL**。
+
+> 这条差异的价值在于: **对角线稳、非对角线对运行期噪声敏感**。
+> 所以本报告只把结论层(verdict / 判据 / 命中站点 / 对角线)当作可复现指标,
+> 报告里的原始字节数只当当次观测值。评分判据在跑分之前就预注册在
+> `scripts/verify_blind_leak.py`, 复现核对时**没有因为结果去调整判据**。
 
 ---
 
 ## 8. 本次预研**没有**做到的部分(诚实清单)
 
-> 本表在**第三轮(盲测)后**已更新。
+> 本表在**第四轮(独立复现核对)后**已更新。
 > 已完成的项从"未实测"改成了实测结论; 仍然做不到的, 写清楚**为什么做不到**。
 
 | 项 | 状态 | 原因 |
@@ -684,6 +717,7 @@ memtrack 的**周期落盘线程**在持有 `g_mutex` 的情况下拷贝 `std::v
 | PerfView / WPA GUI 按栈聚合 | 未实测 | 需要 GUI 环境; 但功能已被自研 etlstack 以离线方式补上 |
 | tracerpt / tracefmt 解现代内核内存事件的栈 | **做不到** | 事件 User Data 只剩 `DataSize=N`, 字段与栈都解不开 → 按栈聚合改走 etlstack |
 | 盲测: 不知道答案时定位**未知**泄漏 | **已实测** | 32 轮(种子随机决定签名与量级, 真值隔离, 工具侧报告脱敏)全部通过, 混淆矩阵干净对角线; 详见 4.10 节与 docs/blind-leak-verification.md |
+| 盲测结论的独立复现 | **已实测** | 全新克隆里从零编译 + 重跑 32 轮: verdict / 四条判据 / 命中站点 / 混淆矩阵对角线 32/32 一致, 真值文件逐字节一致; 非对角线抖动一格, 不影响任何一轮 PASS/FAIL; 详见 4.12 节 |
 | 应用自身帧到"文件:行" | **已实测** | memtrack 与 etlstack 均给出 `MultiPageApp.cpp:178` 这类结果, 前提是 exe 同目录有 PDB |
 | Qt 内部帧到"文件:行" | **做不到** | 官方 Qt 包不含 PDB(其 PDB 路径指向 Qt 私有构建机 `C:\Users\qt\work\qt\...`); 只能到函数名(导出表) |
 | 无 PDB 模块的函数名 | 降级处理 | DbgHelp 回退到"最近的导出符号", 名字是错的 → etlstack 按位移阈值判定并显示为 `模块![?无本地PDB, 仅导出符号, 位移 +0xNNN]`, 不把错名字当事实 |
@@ -720,7 +754,7 @@ memtrack 的**周期落盘线程**在持有 `g_mutex` 的情况下拷贝 `std::v
 | [reference/official-tool-commands.md](reference/official-tool-commands.md) | 官方命令语法核对稿 |
 | [windows-memory-investigation-plan.md](windows-memory-investigation-plan.md) | 22 类手段调研、工具审计、阶段计划 |
 | [qml-memory-report.md](qml-memory-report.md) | 第一阶段: QML 引擎内存测量报告 |
-| [blind-leak-verification.md](blind-leak-verification.md) | 第三阶段: 盲测验证 —— 不知道答案时能不能定位未知泄漏 |
+| [blind-leak-verification.md](blind-leak-verification.md) | 第三阶段: 盲测验证 —— 不知道答案时能不能定位未知泄漏(含全新克隆复现核对) |
 
 脚本入口:
 
