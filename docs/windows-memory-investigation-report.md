@@ -684,6 +684,8 @@ HEAD = `9e1edb5` = `origin/qt_memory_test` = 本地工作区, 三者一致; 克�
 | 真值文件 `truth/gt.json` | **32/32 逐字节相同** —— 种子到计划的派生完全确定 |
 | 对照组噪声地板 | `Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId` 11.39 MB, 两次完全一致 |
 
+比对脚本已收进仓库: `scripts\tools\11_compare_blind_runs.py` —— 用法见盲测文档第 7.4 节。
+
 不能逐字节复现的是**原始字节数**而不是**结论**: 命中站点存活量中位偏差 1.54%,
 90 分位 14.29%, 最大 40.85%(seed 15 window 7.89 → 11.11 MB)。原因见
 [blind-leak-verification.md](blind-leak-verification.md) 第 7 节。
@@ -764,6 +766,7 @@ scripts\check_scripts.ps1               静态语法检查(含 BOM 检查)
 scripts\validate_chain.ps1              端到端自检(造 1 GB 泄漏并归因)
 scripts\verify_blind_leak.py             盲测评分器(预注册判据)
 scripts\tools\10_blind_leak_test.py      盲测编排器(多轮随机种子 + 对照组 + 混淆矩阵)
+scripts\tools\11_compare_blind_runs.py   两次跑批的复现性比对(文件级 / 结论层 / 混淆矩阵)
 scripts\analyze_alloc_trace.py          memtrack JSON -> 归因报表
 scripts\tools\00_fetch_symbols.ps1      抓系统符号
 scripts\tools\01_windbg_heap_stats.ps1  !heap 统计
