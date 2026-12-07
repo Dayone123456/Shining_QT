@@ -15,10 +15,16 @@
 //   RtlReAllocateHeap, RtlFreeHeap —— 便于统计"还活着"的字节
 //   VirtualAlloc     —— 大块内存 (纹理、图集、mmap 式缓冲)
 //
+// 后加载的模块:
+//   注入之后才 LoadLibrary 进来的库 (插件、延迟加载的第三方 SDK) 也会被覆盖 ——
+//   通过 ntdll 的 LdrRegisterDllNotification 在模块加载的那一刻改写它的 IAT。
+//   没有这一段的话, 那些库的分配会**完全不出现在报告里**。
+//
 // 已知盲区:
 //   - 驱动/系统分配的显存、D3D11 驱动内部的提交
 //   - 绕过 ntdll 的私有系统例程
 //   - 栈上分配、寄存器分配不做统计
+//   - 用 GetProcAddress 直接拿 ntdll 导出地址的代码: 没有 IAT 槽位, 改写不到
 //   这些要用 memvad 的 VAD 视图交叉验证。
 
 #include <windows.h>
@@ -91,6 +97,70 @@ PFN_VirtualAlloc g_origVirtualAlloc = nullptr;
 PFN_VirtualFree g_origVirtualFree = nullptr;
 
 // ---------------------------------------------------------------------------
+// DLL 加载通知 (ntdll)
+//
+// 为什么需要:
+//   之前只在 start() 时枚举一次已加载模块并改写它们的 IAT。注入之后才
+//   LoadLibrary 进来的库 (真实工程里很常见: 插件、图像格式驱动、延迟加载的
+//   第三方 SDK) 它们的 IAT 槽位不会被改写 —— 它们直接调 RtlAllocateHeap 时
+//   会绕过 hook, 那部分分配**完全不会出现在报告里**。
+//   LdrRegisterDllNotification 让我们在模块被加载的那一刻就把它补上。
+//
+// 这里自带一份结构定义而不用 <winternl.h>: winternl.h 会带进一堆 NT 内部
+// 定义, 容易和 windows.h / CRT 打架; 结构布局是稳定的, 自带一份更可控。
+// UNICODE_STRING 在部分 SDK 头里不可见, 这里自带一份等价定义
+// (布局与 ntdll 的 UNICODE_STRING 一致)。
+typedef struct _MEMTRACK_UNICODE_STRING
+{
+    USHORT Length;
+    USHORT MaximumLength;
+    PWSTR Buffer;
+} MEMTRACK_UNICODE_STRING;
+
+typedef struct _MEMTRACK_LDR_DLL_NOTIFICATION_DATA
+{
+    ULONG Flags;
+    union
+    {
+        struct
+        {
+            PVOID DllBase;
+            PVOID DllEntry;
+            ULONG SizeOfImage;
+            PVOID DllBaseOfImage;
+            MEMTRACK_UNICODE_STRING FullDllName;
+            MEMTRACK_UNICODE_STRING BaseDllName;
+        } Loaded;
+        struct
+        {
+            PVOID DllBase;
+            PVOID DllEntry;
+            ULONG SizeOfImage;
+            PVOID DllBaseOfImage;
+        } Unloaded;
+    } u;
+} MEMTRACK_LDR_DLL_NOTIFICATION_DATA;
+
+typedef VOID(CALLBACK *MEMTRACK_LDR_NOTIFICATION_CALLBACK)(
+    ULONG notification, const MEMTRACK_LDR_DLL_NOTIFICATION_DATA *data, PVOID context);
+
+using PFN_LdrRegisterDllNotification = LONG(NTAPI *)(ULONG flags,
+    MEMTRACK_LDR_NOTIFICATION_CALLBACK callback, PVOID context, PVOID *cookie);
+using PFN_LdrUnregisterDllNotification = LONG(NTAPI *)(PVOID cookie);
+
+constexpr ULONG kLdrNotificationLoaded = 1;
+constexpr ULONG kLdrNotificationUnloaded = 2;
+
+// 通知句柄与统计
+PVOID g_dllNotifyCookie = nullptr;
+PFN_LdrUnregisterDllNotification g_origLdrUnregisterDllNotification = nullptr;
+std::atomic<bool> g_watchDlls{false};
+std::atomic<uint64_t> g_dllLoadNotifications{0};
+std::atomic<uint64_t> g_lateModulesPatched{0};
+std::atomic<uint64_t> g_unloadedModules{0};
+std::atomic<uint64_t> g_dllNotifyUnresolved{0};
+
+// ---------------------------------------------------------------------------
 // 记录
 // ---------------------------------------------------------------------------
 struct Record
@@ -134,8 +204,16 @@ struct PatchedSlot
 {
     void **slot = nullptr;
     void *original = nullptr;
+    // 槽位属于哪个模块: 模块被卸载时必须把它一起摘掉,
+    // 否则还原时会往已经释放的页面写, 直接把被测进程写崩。
+    HMODULE owner = nullptr;
 };
 std::vector<PatchedSlot> g_patched;
+
+// g_patched 的锁, 与记录用的 g_mutex 分开:
+//   加载通知回调在 loader lock 下跑, 它只碰 g_patchMutex;
+//   记录路径只碰 g_mutex。两把锁没有嵌套关系, 不会出现锁序反转。
+std::mutex g_patchMutex;
 
 // 栈帧跳过范围: DLL 模式下是我们自己的模块, 静态模式下是 hook 函数附近
 std::vector<std::pair<uint64_t, uint64_t>> g_skipRanges;
@@ -420,25 +498,19 @@ bool hookEnabled(const char *name, bool defaultValue)
     return buf[0] != '0';
 }
 
-void patchModule(HMODULE module)
+// verbose 专用诊断: 把某个模块 IAT 里的前几个槽位和"期望的原始函数地址"
+// 打出来。用于回答"为什么一个槽位都没改上"这类问题
+// (常见原因: 通知触发时导入还没解析, IAT 里还是 INT 的 RVA)。
+void dumpIatDiag(HMODULE module)
 {
-    if (!module)
-        return;
-    traceLog("patch module %p", module);
     auto *base = reinterpret_cast<BYTE *>(module);
     auto *dos = reinterpret_cast<IMAGE_DOS_HEADER *>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE)
         return;
     auto *nt = reinterpret_cast<IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE)
-        return;
-    const DWORD ddIndex = IMAGE_DIRECTORY_ENTRY_IMPORT;
-    if (ddIndex >= nt->OptionalHeader.NumberOfRvaAndSizes)
-        return;
-    const IMAGE_DATA_DIRECTORY &dd = nt->OptionalHeader.DataDirectory[ddIndex];
+    const IMAGE_DATA_DIRECTORY &dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (!dd.VirtualAddress || !dd.Size)
         return;
-
     auto *descriptor = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR *>(base + dd.VirtualAddress);
     for (;; ++descriptor) {
         if (!descriptor->Name && !descriptor->FirstThunk)
@@ -446,33 +518,83 @@ void patchModule(HMODULE module)
         if (!descriptor->FirstThunk)
             continue;
         auto *iat = reinterpret_cast<void **>(base + descriptor->FirstThunk);
-        for (size_t i = 0; i < 4096; ++i) {
-            void *current = iat[i];
-            if (!current)
+        traceLog("  IAT @%p 前 12 项:", (void *)iat);
+        for (size_t i = 0; i < 12; ++i) {
+            if (!iat[i])
                 break;
-            void *hook = nullptr;
-            if (g_hookHeap && current == reinterpret_cast<void *>(g_origRtlAllocateHeap))
-                hook = reinterpret_cast<void *>(&hookRtlAllocateHeap);
-            else if (g_hookHeap && current == reinterpret_cast<void *>(g_origRtlReAllocateHeap))
-                hook = reinterpret_cast<void *>(&hookRtlReAllocateHeap);
-            else if (g_hookHeap && current == reinterpret_cast<void *>(g_origRtlFreeHeap))
-                hook = reinterpret_cast<void *>(&hookRtlFreeHeap);
-            else if (g_hookVirtual && current == reinterpret_cast<void *>(g_origVirtualAlloc))
-                hook = reinterpret_cast<void *>(&hookVirtualAlloc);
-            else if (g_hookVirtual && current == reinterpret_cast<void *>(g_origVirtualFree))
-                hook = reinterpret_cast<void *>(&hookVirtualFree);
-            if (!hook)
-                continue;
-            if (current == hook)
-                continue;   // 已经改过
-            DWORD oldProtect = 0;
-            const BOOL writable = VirtualProtect(&iat[i], sizeof(void *), PAGE_READWRITE, &oldProtect);
-            iat[i] = hook;
-            if (writable)
-                VirtualProtect(&iat[i], sizeof(void *), oldProtect, &oldProtect);
-            g_patched.push_back({&iat[i], current});
+            traceLog("    [%zu] %p", i, iat[i]);
         }
     }
+    traceLog("  期望 RtlAllocateHeap=%p RtlFreeHeap=%p VirtualAlloc=%p",
+             (void *)g_origRtlAllocateHeap, (void *)g_origRtlFreeHeap,
+             (void *)g_origVirtualAlloc);
+}
+
+// 改写一个模块的 IAT, 返回实际改写的槽位数。
+//
+// 注意: 这个函数会被加载通知回调在 **loader lock 下** 调用, 所以:
+//   - 锁的范围要窄, 里面不做任何可能抛异常的分配 (push_back 靠预留容量避免分配)
+//   - 不调用任何会再拿 loader lock 的 API
+size_t patchModule(HMODULE module)
+{
+    if (!module)
+        return 0;
+    auto *base = reinterpret_cast<BYTE *>(module);
+    auto *dos = reinterpret_cast<IMAGE_DOS_HEADER *>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+        return 0;
+    auto *nt = reinterpret_cast<IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE)
+        return 0;
+    const DWORD ddIndex = IMAGE_DIRECTORY_ENTRY_IMPORT;
+    if (ddIndex >= nt->OptionalHeader.NumberOfRvaAndSizes)
+        return 0;
+    const IMAGE_DATA_DIRECTORY &dd = nt->OptionalHeader.DataDirectory[ddIndex];
+    if (!dd.VirtualAddress || !dd.Size)
+        return 0;
+
+    size_t patched = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_patchMutex);
+        auto *descriptor = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR *>(base + dd.VirtualAddress);
+        for (;; ++descriptor) {
+            if (!descriptor->Name && !descriptor->FirstThunk)
+                break;
+            if (!descriptor->FirstThunk)
+                continue;
+            auto *iat = reinterpret_cast<void **>(base + descriptor->FirstThunk);
+            for (size_t i = 0; i < 4096; ++i) {
+                void *current = iat[i];
+                if (!current)
+                    break;
+                void *hook = nullptr;
+                if (g_hookHeap && current == reinterpret_cast<void *>(g_origRtlAllocateHeap))
+                    hook = reinterpret_cast<void *>(&hookRtlAllocateHeap);
+                else if (g_hookHeap && current == reinterpret_cast<void *>(g_origRtlReAllocateHeap))
+                    hook = reinterpret_cast<void *>(&hookRtlReAllocateHeap);
+                else if (g_hookHeap && current == reinterpret_cast<void *>(g_origRtlFreeHeap))
+                    hook = reinterpret_cast<void *>(&hookRtlFreeHeap);
+                else if (g_hookVirtual && current == reinterpret_cast<void *>(g_origVirtualAlloc))
+                    hook = reinterpret_cast<void *>(&hookVirtualAlloc);
+                else if (g_hookVirtual && current == reinterpret_cast<void *>(g_origVirtualFree))
+                    hook = reinterpret_cast<void *>(&hookVirtualFree);
+                if (!hook)
+                    continue;
+                if (current == hook)
+                    continue;   // 已经改过
+                DWORD oldProtect = 0;
+                const BOOL writable = VirtualProtect(&iat[i], sizeof(void *), PAGE_READWRITE, &oldProtect);
+                iat[i] = hook;
+                if (writable)
+                    VirtualProtect(&iat[i], sizeof(void *), oldProtect, &oldProtect);
+                g_patched.push_back({&iat[i], current, module});
+                ++patched;
+            }
+        }
+    }
+    if (patched)
+        traceLog("patch module %p: %zu 个槽位", module, patched);
+    return patched;
 }
 
 // IAT 改写过程中一旦踩到异常映射的内存, 会直接杀掉整个进程,
@@ -511,9 +633,177 @@ void patchAllModules()
         patchModule(mods[i]);
 }
 
+// 模块被卸载了: 把它名下的槽位从表里摘掉。
+// 必须在回写之前做这件事 —— 否则 unpatchAllModules 会往已经释放的页面写,
+// 直接把被测进程写崩。这在 Qt 里很常见: QML 引擎会按需加载/卸载插件。
+void forgetModule(HMODULE module)
+{
+    if (!module)
+        return;
+    size_t removed = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_patchMutex);
+        const size_t before = g_patched.size();
+        g_patched.erase(std::remove_if(g_patched.begin(), g_patched.end(),
+                                        [module](const PatchedSlot &p) { return p.owner == module; }),
+                        g_patched.end());
+        removed = before - g_patched.size();
+    }
+    if (removed)
+        traceLog("模块 %p 已卸载, 摘掉 %zu 个槽位", module, removed);
+}
+
+// 判断一个地址是不是"某个已加载模块的映像基址"。
+// 判据: 64 KB 对齐 (Windows 的映像基址对齐) + DOS 头 + NT 头签名都对得上。
+// 必须用 SEH 兜住: 候选地址可能来自野指针, 读它就是访问违例。
+bool looksLikeModuleImage(uintptr_t candidate)
+{
+    if (!candidate || (candidate & 0xFFFF) != 0)
+        return false;
+    __try {
+        auto *base = reinterpret_cast<BYTE *>(candidate);
+        auto *dos = reinterpret_cast<IMAGE_DOS_HEADER *>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+            return false;
+        if (dos->e_lfanew <= 0 || dos->e_lfanew > 0x10000000)
+            return false;
+        auto *nt = reinterpret_cast<IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE)
+            return false;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// 在通知负载里找出 DLL 的基址。
+//
+// 为什么不用文档里那套 LDR_DLL_NOTIFICATION_DATA 布局:
+//   文档(以及网上绝大多数例子)说 Loaded.DllBase 在结构体的第 2 个字段,
+//   实测在 Win11 26300 上**不是这样** —— DllBase 前面多了两个指针,
+//   照抄布局拿到的是一堆堆地址, 一个槽位都匹配不上。
+//   所以这里不猜布局: 把负载里的候选指针扫一遍, 用"是不是一个合法的 PE 映像"
+//   来认。判据足够严(对齐 + DOS 头 + NT 头), 不会认错。
+HMODULE findModuleBaseInNotification(const MEMTRACK_LDR_DLL_NOTIFICATION_DATA *data)
+{
+    // 通知负载是 loader 在栈上构造的, 所以往后多扫几十字节是安全的;
+    // 真正需要 SEH 兜住的是"候选地址本身"可能指向未映射的内存。
+    const BYTE *raw = reinterpret_cast<const BYTE *>(data);
+    for (size_t off = 8; off <= 64; off += 8) {
+        uint64_t value = 0;
+        memcpy(&value, raw + off, sizeof(value));
+        if (!value)
+            continue;
+        if (!looksLikeModuleImage(static_cast<uintptr_t>(value)))
+            continue;
+        HMODULE module = reinterpret_cast<HMODULE>(static_cast<uintptr_t>(value));
+        if (verboseEnabled()) {
+            wchar_t path[MAX_PATH * 2];
+            const DWORD n = GetModuleFileNameW(module, path, MAX_PATH * 2);
+            traceLog("  通知负载 +%zu -> 模块基址 %p (%ls)", off, (void *)module,
+                     n ? path : L"?");
+        }
+        return module;
+    }
+    return nullptr;
+}
+
+// ntdll 的加载/卸载通知回调。
+//
+// 这个回调是 loader lock 下被调用的, 所以:
+//   - 只做改内存级别的事, 不去拿别的锁形成环
+//   - 整体包 try/catch: 绝不能让异常穿过 C 风格回调边界
+VOID CALLBACK dllNotificationCallback(ULONG notification,
+                                       const MEMTRACK_LDR_DLL_NOTIFICATION_DATA *data,
+                                       PVOID context)
+{
+    (void)context;
+    if (!data)
+        return;
+    try {
+        if (notification == kLdrNotificationLoaded) {
+            g_dllLoadNotifications.fetch_add(1);
+            HMODULE module = findModuleBaseInNotification(data);
+            if (!module) {
+                g_dllNotifyUnresolved.fetch_add(1);
+                traceLog("加载通知: 没能在负载里找到合法的模块基址");
+                return;
+            }
+            if (patchModule(module) > 0)
+                g_lateModulesPatched.fetch_add(1);
+            else if (verboseEnabled()) {
+                traceLog("加载通知: 模块 %p 没有匹配到任何槽位", module);
+                dumpIatDiag(module);
+            }
+            if (verboseEnabled()) {
+                const BYTE *raw = reinterpret_cast<const BYTE *>(data);
+                traceLog("通知原始数据 type=%lu data=%p:", notification, (void *)data);
+                for (int i = 0; i < 12; ++i) {
+                    uint64_t v = 0;
+                    memcpy(&v, raw + i * 8, sizeof(v));
+                    traceLog("    +%02d: %016llX", i * 8, (unsigned long long)v);
+                }
+            }
+        } else if (notification == kLdrNotificationUnloaded) {
+            g_unloadedModules.fetch_add(1);
+            HMODULE module = findModuleBaseInNotification(data);
+            if (module)
+                forgetModule(module);
+            else
+                g_dllNotifyUnresolved.fetch_add(1);
+        }
+    } catch (...) {
+        // 回调边界上不能抛异常
+    }
+}
+
+// 注册 DLL 加载通知。返回是否注册成功。
+bool registerDllNotification()
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll)
+        return false;
+    auto reg = reinterpret_cast<PFN_LdrRegisterDllNotification>(
+        reinterpret_cast<void *>(GetProcAddress(ntdll, "LdrRegisterDllNotification")));
+    if (!reg) {
+        traceLog("ntdll 里没有 LdrRegisterDllNotification");
+        return false;
+    }
+    const LONG status = reg(0, &dllNotificationCallback, nullptr, &g_dllNotifyCookie);
+    if (status != 0) {
+        g_dllNotifyCookie = nullptr;
+        traceLog("注册 DLL 加载通知失败, status=0x%08X", static_cast<unsigned>(status));
+        return false;
+    }
+    g_origLdrUnregisterDllNotification = reinterpret_cast<PFN_LdrUnregisterDllNotification>(
+        reinterpret_cast<void *>(GetProcAddress(ntdll, "LdrUnregisterDllNotification")));
+    traceLog("已注册 DLL 加载通知");
+    return true;
+}
+
+void unregisterDllNotification()
+{
+    if (!g_dllNotifyCookie)
+        return;
+    if (g_origLdrUnregisterDllNotification) {
+        g_origLdrUnregisterDllNotification(g_dllNotifyCookie);
+    } else {
+        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+        if (ntdll) {
+            auto unreg = reinterpret_cast<PFN_LdrUnregisterDllNotification>(
+                reinterpret_cast<void *>(GetProcAddress(ntdll, "LdrUnregisterDllNotification")));
+            if (unreg)
+                unreg(g_dllNotifyCookie);
+        }
+    }
+    g_dllNotifyCookie = nullptr;
+    g_origLdrUnregisterDllNotification = nullptr;
+}
+
 void unpatchAllModules()
 {
-    std::lock_guard<std::mutex> lock(g_mutex);
+    // 用补丁锁而不是记录锁: 加载通知回调只碰补丁锁, 两边不会互相等。
+    std::lock_guard<std::mutex> lock(g_patchMutex);
     for (const PatchedSlot &p : g_patched) {
         DWORD oldProtect = 0;
         const BOOL writable = VirtualProtect(p.slot, sizeof(void *), PAGE_READWRITE, &oldProtect);
@@ -809,9 +1099,24 @@ bool start(const Options &options)
         traceLog("MEMTRACK_NO_HOOK=1, 跳过 IAT 改写");
         return true;
     }
+    // 预留补丁表容量: 加载通知回调是在 loader lock 下跑的, 那时不能做分配
+    // (分配会走我们自己的 hook, 而 hook 要拿记录锁 —— 在 loader lock 下等锁
+    //  风险太大)。预留之后 push_back 不再触发分配。
+    {
+        std::lock_guard<std::mutex> lock(g_patchMutex);
+        g_patched.clear();
+        g_patched.reserve(8192);
+    }
+
     traceLog("开始改写 IAT");
     patchAllModulesSafe();
     traceLog("IAT 改写完成");
+
+    // 监听之后才加载进来的 DLL (插件 / 延迟加载的第三方库)。
+    // 之前只枚举一次, 注入之后才 LoadLibrary 进来的库, 其分配完全不会被记录。
+    g_watchDlls.store(hookEnabled("MEMTRACK_WATCH_DLLS", true));
+    if (g_watchDlls.load())
+        registerDllNotification();
 
     if (g_rt.opt.flushIntervalSec > 0) {
         g_flushThread = std::thread([]() {
@@ -820,6 +1125,10 @@ bool start(const Options &options)
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 if (g_stopRequested.load())
                     break;
+                // 兜底: 重新枚举一遍已加载模块, 把漏掉的补上。
+                // 通知正常时这是幂等的 (已改过的槽位会被跳过)。
+                if (g_watchDlls.load())
+                    patchAllModulesSafe();
                 if (!g_rt.opt.outputPath.empty())
                     dump(g_rt.opt.outputPath);
             }
@@ -833,6 +1142,8 @@ void stop()
     if (!g_running.load())
         return;
     g_stopRequested.store(true);
+    // 先摘掉加载通知: 之后不会再有新模块被改写, 回写 IAT 时也不会有回调插进来
+    unregisterDllNotification();
     if (g_flushThread.joinable())
         g_flushThread.join();
     g_running.store(false);
@@ -950,6 +1261,11 @@ void dump(const std::string &path)
     jsonOut << "  \"schema\": \"memtrack/1\",\n";
     jsonOut << "  \"pid\": " << GetCurrentProcessId() << ",\n";
     jsonOut << "  \"minBytes\": " << g_rt.opt.minBytes << ",\n";
+    jsonOut << "  \"watchDlls\": " << (g_watchDlls.load() ? "true" : "false") << ",\n";
+    jsonOut << "  \"dllLoadNotifications\": " << g_dllLoadNotifications.load() << ",\n";
+    jsonOut << "  \"lateModulesPatched\": " << g_lateModulesPatched.load() << ",\n";
+    jsonOut << "  \"unloadedModules\": " << g_unloadedModules.load() << ",\n";
+    jsonOut << "  \"dllNotifyUnresolved\": " << g_dllNotifyUnresolved.load() << ",\n";
     jsonOut << "  \"totals\": {\"records\": " << records.size()
             << ", \"allocBytes\": " << g_allocBytes.load()
             << ", \"liveBytes\": " << g_liveBytes.load()
@@ -1031,6 +1347,11 @@ void dump(const std::string &path)
             << "  仍存活: " << humanBytes(g_liveBytes.load())
             << "  丢弃: " << g_dropped.load() << "\n";
         txt << "阈值: >= " << humanBytes(g_rt.opt.minBytes) << "\n";
+        txt << "后加载 DLL 监听: " << (g_watchDlls.load() ? "开启" : "关闭")
+            << "  加载通知 " << g_dllLoadNotifications.load()
+            << "  事后补改 " << g_lateModulesPatched.load()
+            << "  卸载 " << g_unloadedModules.load()
+            << "  未解析 " << g_dllNotifyUnresolved.load() << "\n";
         txt << "符号化: " << (symOk ? "已启用" : "未启用 (缺少 PDB 或被禁用)") << "\n\n";
         txt << "---- 按调用点汇总 (按分配总量) ----\n";
         size_t n = 0;

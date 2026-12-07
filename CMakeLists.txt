@@ -172,3 +172,39 @@ set_target_properties(multipage_harness PROPERTIES
     WIN32_EXECUTABLE FALSE
     RUNTIME_OUTPUT_DIRECTORY "bin"
 )
+
+# ---------------------------------------------------------------------------
+# 4. 后加载 DLL 的回归测试
+#
+#    late_load.dll   —— 靶子 DLL: 从 ntdll.dll 直接导入 RtlAllocateHeap,
+#                      所以它只有靠自己的 IAT 槽位才能被 memtrack 捕获。
+#    late_load_host.exe —— 宿主: 等握手文件 -> LoadLibrary(late_load.dll)
+#                      -> 调 LateAlloc 分配一大块内存。
+#
+#    用途: 证明 memtrack 的 LdrRegisterDllNotification 路径真的能覆盖
+#    "注入之后才加载进来的模块"。回归脚本见
+#    scripts/tools/12_late_load_regression.py
+# ---------------------------------------------------------------------------
+add_library(late_load SHARED src/tests/late_load/late_load.cpp)
+target_link_libraries(late_load PRIVATE ntdll)
+set_target_properties(late_load PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "bin"
+    OUTPUT_NAME "late_load"
+)
+
+add_executable(late_load_host src/tests/late_load/late_load_host.cpp)
+set_target_properties(late_load_host PROPERTIES
+    WIN32_EXECUTABLE FALSE
+    RUNTIME_OUTPUT_DIRECTORY "bin"
+)
+
+if(MSVC)
+    # 这两个目标用静态 CRT, 免得测试时还要先部署运行库。
+    set_property(TARGET late_load late_load_host
+                 PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_compile_options(late_load PRIVATE /utf-8 /W4 /permissive- /Zi)
+    target_link_options(late_load PRIVATE /DEBUG)
+    target_compile_options(late_load_host PRIVATE /utf-8 /W4 /permissive- /Zi)
+    target_link_options(late_load_host PRIVATE /DEBUG)
+endif()
+

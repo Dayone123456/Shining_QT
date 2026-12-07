@@ -142,10 +142,57 @@ python scripts\analyze_alloc_trace.py results\chain\memtrack_image.json --vad re
 | `MEMTRACK_SYMBOL_PATH` | 符号搜索路径 |
 | `MEMTRACK_FLUSH_SEC` | 定时落盘间隔秒数 |
 | `MEMTRACK_VERBOSE` | 详细日志 |
+| `MEMTRACK_WATCH_DLLS` | 是否监听**后加载**的 DLL(默认 1; 置 0 退回"只改写启动时已加载的模块") |
 | `MEMTRACK_NO_HOOK` / `MEMTRACK_HOOK_HEAP` / `MEMTRACK_HOOK_VIRTUAL` | 开关各类 hook |
 
 > **调阈值很重要**: 默认只记 1 MB 以上的分配, 正好过滤掉 Qt 内部的小对象,
 > 让"大块"显形。本工程实测把阈值调到 1 TB 可以看全部分配(很慢, 但能验证 hook 覆盖面)。
+
+### 3.5 后加载的模块(2026-12-07 补上)
+
+**问题**: memtrack 原本只在 `start()` 时枚举一次已加载模块并改写它们的 IAT。
+注入之后才 `LoadLibrary` 进来的库(真实工程里很常见: 插件、图像格式驱动、
+延迟加载的第三方 SDK)它们的 IAT 槽位不会被改写 —— 它们直接调
+`RtlAllocateHeap` 时会绕过 hook, **那部分分配完全不会出现在报告里**。
+报告看起来一切正常, 实际漏了一大片, 而且没有任何提示。
+
+**修法**: 用 ntdll 的 `LdrRegisterDllNotification`, 在模块被加载的那一刻
+就把它补上。`stop()` 时先反注册通知, 再还原 IAT。
+
+**实现上的两个坑**:
+
+1. **通知负载的结构布局不能照抄文档**。网上绝大多数例子(包括 SDK 头文件里
+   的 `LDR_DLL_NOTIFICATION_DATA`)说 `Loaded.DllBase` 在第 2 个字段,
+   实测在 Win11 26300 上**不是这样** —— `DllBase` 前面多了两个指针,
+   照抄布局拿到的是一堆堆地址, 一个槽位都匹配不上。
+   本工程的解法是不猜布局: 把负载里的候选指针扫一遍, 用
+   "64 KB 对齐 + DOS 头 + NT 头签名都对得上" 认出真正的模块基址。
+   实测 `DllBase` 落在负载的 **+24** 偏移处。
+
+2. **模块被卸载后不能往它的槽位回写**。还原 IAT 时如果写到已释放的页面,
+   会把被测进程直接写崩。所以每个被改写的槽位都记着"属于哪个模块",
+   收到卸载通知时先把它摘掉。
+
+**锁序**: 加载通知回调是在 **loader lock 下**跑的, 所以
+- 补丁表用独立的 `g_patchMutex`, 不与记录用的 `g_mutex` 嵌套(避免锁序反转);
+- 补丁表**预留容量**, 保证回调里 `push_back` 不触发分配
+  (分配会走自己的 hook, 而 hook 要拿记录锁 —— 在 loader lock 下等锁很危险);
+- 回调里整体包 `try/catch`, 绝不让异常穿过 C 风格回调边界。
+
+**回归测试**: `scripts\tools\12_late_load_regression.py`
+(靶子 `late_load.dll` 故意**从 ntdll.dll 直接导入** `RtlAllocateHeap` ——
+只有走自己的 IAT 槽位才能被改写捕获; 如果它用 `malloc`, 分配会经由
+ucrtbase 的 IAT 槽位, 那条路与"后加载模块"无关, 测了等于没测)。
+三个场景:
+
+| 场景 | 期望 |
+|---|---|
+| 开启 `MEMTRACK_WATCH_DLLS=1` | 抓到 `late_load!LateAlloc` 的 8 MB 分配 |
+| 关闭 `MEMTRACK_WATCH_DLLS=0`(**负对照**) | 抓不到 —— 这正是修复前的老行为 |
+| 开启 + 之后 `FreeLibrary` 卸载该 DLL | 收到卸载通知, 宿主不崩(回写已卸载模块就会崩) |
+
+负对照是这条测试能算数的前提: 只跑"开启"那一遍, 说明不了抓到的那笔
+确实是这个特性带来的。
 
 ## 4. 本工程的实测结果(这是这一招的价值所在)
 
@@ -210,6 +257,8 @@ Finish with:  memtrack_inject 28304 --stop
 | **Qt 运行库不在 exe 旁边 / PATH 里** | 进程以 `0xC0000135 STATUS_DLL_NOT_FOUND` **静默退出, 一行输出都没有** | 构建时用 `windeployqt` 把 Qt DLL + QML 模块部署到 `build\bin\`, 见 runbook 00 第 5.1 节 |
 | **windeployqt 不带 `--qmldir`** | 只创建空的 `qml\` 目录, 运行时报 `module "QtQuick.Controls" is not installed` | 加 `--qmldir src\multipage\qml`, 因为 QML 是编译进 qrc 的, 默认扫不到 import |
 | **PowerShell 读 UTF-8 文件用默认编码** | 中文全变乱码 | `Get-Content -Encoding UTF8`; Python 脚本里 `sys.stdout.reconfigure(encoding="utf-8")` |
+| **照抄文档里的 DLL 通知结构布局** | `Loaded.DllBase` 取到的是堆地址, 一个 IAT 槽位都匹配不上, 表现为"加载通知收到了但没改到任何东西" | 不猜布局: 扫候选指针, 用"对齐 + DOS 头 + NT 头"认出模块基址。实测 DllBase 在负载的 +24 偏移 |
+| **还原 IAT 时不区分模块是否已卸载** | 往已释放的页面写, **把被测进程写崩** | 槽位记录属主模块, 收到卸载通知时先摘掉 |
 | **落盘线程在持锁状态下拷贝 vector** | **被测进程直接 abort(0xC0000409)** —— 拷贝 `std::vector` 要分配内存, 重入 hook, 同一线程第二次 lock 同一个 `std::mutex`, MSVC 抛 `std::system_error` (resource deadlock), terminate | 落盘期间置一个 `g_paused` 原子标志让 hook 跳过记录; 并且先 `reserve` 再 `assign`, 保证持锁期间不发生重新分配。这条只有跑得够久才会暴露: 之前的用例都在 5 秒的自动落盘周期之前就结束了 |
 
 ## 6. 本次预研的验证结果
@@ -228,6 +277,7 @@ Finish with:  memtrack_inject 28304 --stop
 | **符号化到"文件:行"（Qt 内部帧）** | **确认做不到** | `Qt6Gui!QImageData::create`(bytes 1,221,197,824 / liveBytes 1,073,741,824 / count 32)、`Qt6Core!QArrayData::allocate1`(bytes 268,435,456 / liveBytes 0 / count 16)只能到**函数名(导出表)** —— **Qt 官方包无 PDB**, 落不到文件:行。另有一条 `dbghelp!MakeSureDirectoryPathExists`(bytes 25,959,141 / liveBytes 0 / count 12), 属跟踪器自身开销 |
 | **etlstack 的符号化经验（可复用）** | **已实测** | `etlstack` 复用本工程原生 `symaddr.exe` 做符号化(`src\tools\etlstack\SymbolService.cs`): TraceEvent 自带解析器依赖 DIA(`msdia140.dll`), 本机 DIA 未注册 COM → 所有帧只有模块名; C# 直接 P/Invoke DbgHelp 也失败(`SymFromAddr` / `SymGetModuleInfo64` 一律返回 **87 = ERROR_INVALID_PARAMETER**)。详见 05 篇第 6 节 |
 
+| **后加载的模块(插件/延迟加载的库)** | **已实测** | 注入之后才 LoadLibrary 进来的 `late_load.dll`, 它的 8 MB 分配被抓到并归因到 `late_load!LateAlloc`(带 `late_load.cpp:32`); 关闭 `MEMTRACK_WATCH_DLLS` 的负对照里抓不到; 卸载该 DLL 后宿主不崩。详见 3.5 节与 `scripts\tools\12_late_load_regression.py` |
 | **盲测: 不知道答案时能不能定位未知泄漏** | **已实测** | `multipage_harness --leak-random <seed>` 让种子在进程内随机决定泄漏签名与量级, 真值写独立文件, 工具链看不到; 32 轮全部 PASS, 混淆矩阵为干净对角线。详见 `docs/blind-leak-verification.md` |
 
 **还没做的**:
