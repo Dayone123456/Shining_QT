@@ -103,6 +103,26 @@ static int do_leak(void)
     return 0;
 }
 
+// 驻留模式: 分配若干块 1 MB, 把**每块的地址打印出来**, 然后保持进程存活一段时间。
+// 用途: 给调试器的块级查询(!heap -x / !heap -l)提供可复现的输入地址 ——
+//      这些命令必须拿到"一个用户数据块的地址", 而进程不打印地址就没法喂。
+static int do_hold(int durationMs, int blocks)
+{
+    say("[heapbug] hold: 分配 %d 块 x 1 MB, 打印地址后驻留 %d ms ...\n", blocks, durationMs);
+    for (int i = 0; i < blocks; i++) {
+        void* p = HeapAlloc(GetProcessHeap(), 0, 1024 * 1024);
+        if (!p) { say("[heapbug] HeapAlloc 失败\n"); return 1; }
+        memset(p, i, 1024 * 1024);
+        say("[heapbug] HEAPBLOCK %p\n", p);
+    }
+    fflush(stdout);
+    DWORD start = GetTickCount();
+    while ((int)(GetTickCount() - start) < durationMs)
+        Sleep(200);
+    say("[heapbug] hold: 驻留结束, %d MB 全部泄漏(故意)\n", blocks);
+    return 0;
+}
+
 // 常驻循环模式: 持续分配小块并保留, 用来做 UMDH / UST 的轻量目标。
 // 用途: harness 初始化阶段有海量唯一分配栈, 会把 UST 数据库塞满
 //       (umdh 报 "Stack Trace Database is full"), 拿不到任何栈。
@@ -127,8 +147,13 @@ int main(int argc, char** argv)
 {
     const char* mode = (argc >= 2) ? argv[1] : "all";
     if (strcmp(mode, "--list") == 0) {
-        say("modes: overflow | doublefree | uaf | leak | all | loop <ms>\n");
+        say("modes: overflow | doublefree | uaf | leak | all | loop <ms> | hold <ms> [blocks]\n");
         return 0;
+    }
+    if (strcmp(mode, "hold") == 0) {
+        int ms = (argc >= 3) ? atoi(argv[2]) : 60000;
+        int blocks = (argc >= 4) ? atoi(argv[3]) : 4;
+        return do_hold(ms, blocks);
     }
     if (strcmp(mode, "loop") == 0) {
         int ms = (argc >= 3) ? atoi(argv[2]) : 30000;

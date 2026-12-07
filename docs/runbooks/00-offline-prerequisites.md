@@ -33,7 +33,7 @@
 ### 2.1 联网机抓一次
 
 ```powershell
-# 抓预置的系统模块符号 (ntdll/kernel32/kernelbase/ucrtbase/vcruntime140/msvcp140/win32u/combase)
+# 抓预置的系统模块符号 (ntdll/kernel32/kernelbase/ucrtbase/vcruntime140/msvcp140/win32u/combase/verifier)
 powershell -ExecutionPolicy Bypass -File scripts\tools\00_fetch_symbols.ps1
 
 # 顺带抓你自己程序的符号 (需要 Release 也带 PDB, 见第 3 节)
@@ -90,6 +90,14 @@ cdb -sins -y "D:\Symbols" -c "!heap -stat; q" -logo out.txt
 
 输出里"枚举出 N 个符号"就说明缓存可用。文件存在但 GUID 不匹配(比如系统升级过)
 同样会解析失败, 所以必须用这个命令验。
+
+> **别用调试器里的 `x` 命令来判断符号在不在**: `x` 会匹配**导出表**, 没有 PDB 也照样"成功"。
+> 判据看 `x` 输出的括号: `(<no parameter info>)` = 只命中导出表, **PDB 没加载**;
+> 有真签名或 `$filt$` 克隆 = PDB 真的加载了。详见 01 篇 3.4 节的对照表。
+
+> **页堆调试要额外抓 `verifier.dll`**: `!heap -p` 依赖 `verifier!_DPH_*` 类型。
+> 实测公开的 `verifier.pdb` **确实带这些类型**(已抓取并二进制检索确认),
+> 预置抓取列表里已经加上它。
 
 ## 3. 你自己程序的 PDB(最容易漏的一环)
 

@@ -616,7 +616,56 @@ memtrack 的**周期落盘线程**在持有 `g_mutex` 的情况下拷贝 `std::v
 
 完整方法、逐轮数据、混淆矩阵与复现步骤见 [blind-leak-verification.md](blind-leak-verification.md)。
 
+### 4.11 `!heap` 能力边界实测(2026-12-07)
+
+起因是一个**根因判断**: 有人认为"微软公开符号只给函数名, 不含结构体类型定义
+(`_HEAP` / `_HEAP_ENTRY` / `_PEB`), 所以 `!heap` 扩展用不了"。
+本机用同一份 cdb 做了对照实验, **这个判断不成立**, 但顺带查出了一个真问题。
+
+#### 4.11.1 对照实验: 公开符号到底带不带类型
+
+同一台机器、同一份 Debugging Tools 10.1.22621.755, 只改符号路径:
+
+| 符号路径 | `x ntdll!*RtlAllocateHeap*` | `dt ntdll!_HEAP` | `!heap -stat` |
+|---|---|---|---|
+| 指向本地缓存(有 ntdll.pdb) | `ntdll!RtlAllocateHeap$filt$0 (void)` + 真签名 | 正常打出结构体 | 正常给出 LFH 表 |
+| 指向空目录(没有 ntdll.pdb) | `ntdll!RtlAllocateHeap (<no parameter info>)` | `Symbol ntdll!_HEAP not found` | `Invalid type information` |
+
+结论:
+
+- **公开符号是带类型信息的**。微软公开符号服务器(`https://msdl.microsoft.com/download/symbols`)上的
+  `ntdll.pdb` 里 `_HEAP` / `_HEAP_ENTRY` / `_PEB` 三个类型名都能直接二进制检索到,
+  cdb 也能正常 `dt` 出来。公开符号剥掉的是**局部变量与源码行**, 不是类型。
+- **`dt ntdll!_HEAP` 报 not found 的真因是"符号没加载"**(路径没指向缓存), 不是"公开符号没类型"。
+- **`x` 命令成功不能证明 PDB 加载了** —— 它会匹配**导出表**。判据是看括号:
+  `(<no parameter info>)` = 只命中导出表; 有真签名或 `$filt$` 克隆 = PDB 真加载了。
+- 调试器那段报错模板("Certain .pdb files (such as the public OS symbols) do not contain
+  the required information")是**泛用提示**, 只列了"可能原因之一", 很容易被当成结论 ——
+  本次误判就是这么来的。
+
+#### 4.11.2 顺手补齐的三条 `!heap` 命令
+
+| 命令 | 实测结果 |
+|---|---|
+| `!heap -x <地址>` | ✅ 命中。`Entry / User / Heap / Segment / Size / PrevSize / Unused / Flags` 全套字段(`Size=101000` hex = 1 MB 块, flags `busy extra virtual`) |
+| `!heap -l` | ✅ 跑通。`Scanning references from 177 busy blocks ...` → `2 potential unreachable blocks were detected.` |
+| `!heap -p -a <地址>` | ❌ **用户态拿不到**: exts.dll 里的 `!heap -p` 已被弃用, 提示改用 `!ext.heap -p`, 而 `!ext.heap -p` 在用户态 CDB 会话里**无任何输出** |
+
+为了让 `!heap -x` / `!heap -l` 有可复现的输入地址, 给 `heapbug` 加了 `hold` 模式:
+`heapbug.exe hold <ms> [blocks]` 分配若干 1 MB 块、**打印每块地址**并驻留, 直接复制地址喂给调试器。
+
+#### 4.11.3 查出来的一个真问题: `!heap -p` 缺的是另一个模块的符号
+
+`!heap -p` 报的缺类型是 `verifier!_DPH_BLOCK_INFORMATION` / `_DPH_HEAP_ROOT` / `_DPH_HEAP_BLOCK`,
+**不是** ntdll 的 `_HEAP`。把公开的 `verifier.pdb` 抓下来后, 这三个类型**确实都在里面**
+(已用二进制检索逐个确认)。所以这一条**不是符号不够, 是命令在用户态不可用**。
+
+证据: `results\windbg\heap_types_stat.txt`(有符号)、`heap_no_pdb_types.txt`(无符号对照)、
+`heap_x_heap_l.txt`(~-x` / `-l`)、`heap_pageheap_p_unavailable.txt~B@(`!heap -p` 不可用)、
+`heap_pageheap_dph_types.txt`(`_DPH_*` 缺类型)。
+
 ---
+
 ## 8. 本次预研**没有**做到的部分(诚实清单)
 
 > 本表在**第三轮(盲测)后**已更新。
@@ -644,7 +693,7 @@ memtrack 的**周期落盘线程**在持有 `g_mutex` 的情况下拷贝 `std::v
 
 **还剩下的、必须在别的机器上补做的**, 每一篇 runbook 第 6 节都列了清单:
 
-1. `!heap -x` / `!heap -l` / `!heap -p` 三条命令(本轮只实测了 `!heap -stat`)
+1. `!heap -x` / `!heap -l` 已在 heapbug 上实测跑通(见 4.11 节), **但 Qt/QML 对象图上的误报率仍未测**; `!heap -p` 在**用户态会话里根本不可用**(见 4.11 节), 需要 KD 会话
 2. WPA 图形化分析(本机无 GUI 环境)
 3. AppVerifier 的 `-export log` 完整 XML(本轮因弹窗被强杀, 只写出 204 字节空壳)
 4. Full Page Heap 的内存放大倍率(官方只说"显著", 没给数字)

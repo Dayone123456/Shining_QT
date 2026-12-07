@@ -497,8 +497,11 @@ int main(int argc, char **argv)
     }
 
     if (preset) {
+        // verifier.dll 也要抓: 页堆调试(!heap -p)依赖它里面的 _DPH_* 类型
+        // (实测: 公开的 verifier.pdb 里确实带 _DPH_BLOCK_INFORMATION / _DPH_HEAP_ROOT / _DPH_HEAP_BLOCK)
         const char *mods[] = {"ntdll.dll", "kernel32.dll", "kernelbase.dll", "ucrtbase.dll",
-                              "vcruntime140.dll", "msvcp140.dll", "win32u.dll", "combase.dll"};
+                              "vcruntime140.dll", "msvcp140.dll", "win32u.dll", "combase.dll",
+                              "verifier.dll"};
         char sysDir[MAX_PATH];
         GetSystemDirectoryA(sysDir, MAX_PATH);
         for (const char *m : mods) {

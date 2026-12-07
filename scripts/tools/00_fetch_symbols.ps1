@@ -37,7 +37,7 @@ $targets = @()
 if ($TargetExe) { $targets += (Resolve-Path $TargetExe).Path }
 
 if (-not $SkipPreset -and -not $VerifyOnly) {
-    Write-Ok "抓取预置的系统模块符号 (ntdll/kernel32/kernelbase/ucrtbase/vcruntime140/msvcp140/win32u/combase)"
+    Write-Ok "抓取预置的系统模块符号 (ntdll/kernel32/kernelbase/ucrtbase/vcruntime140/msvcp140/win32u/combase/verifier)"
     & $pdbfetch --preset --fetch --cache $CacheDir
     if ($LASTEXITCODE -ne 0) { Write-Warn ("pdbfetch 预置抓取返回 " + $LASTEXITCODE) }
 }
