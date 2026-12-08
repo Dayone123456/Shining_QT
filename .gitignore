@@ -153,6 +153,8 @@ Testing/
 # 每轮的 trace / harness 是运行期数据, 不入档
 /results/blind_recheck/seed*/
 /results/blind_recheck/control/trace.json
+/results/blind_recheck2/seed*/
+/results/blind_recheck2/control/trace.json
 
 # 后加载 DLL 回归测试的产物 (可由 scripts/tools/12_late_load_regression.py 完整复现)
 # 留档的是 regression.md / regression.json, 其余是运行期中间产物

@@ -96,6 +96,10 @@ PFN_RtlFreeHeap g_origRtlFreeHeap = nullptr;
 PFN_VirtualAlloc g_origVirtualAlloc = nullptr;
 PFN_VirtualFree g_origVirtualFree = nullptr;
 
+// GetProcAddress: 用来截住"不靠导入表, 直接取导出地址"的用法
+using PFN_GetProcAddress = FARPROC(WINAPI *)(HMODULE, LPCSTR);
+PFN_GetProcAddress g_origGetProcAddress = nullptr;
+
 // ---------------------------------------------------------------------------
 // DLL 加载通知 (ntdll)
 //
@@ -219,6 +223,7 @@ std::mutex g_patchMutex;
 std::vector<std::pair<uint64_t, uint64_t>> g_skipRanges;
 bool g_hookHeap = true;
 bool g_hookVirtual = true;
+bool g_hookGetProcAddress = true;
 
 // ---------------------------------------------------------------------------
 // 线程守卫
@@ -484,6 +489,36 @@ BOOL WINAPI hookVirtualFree(LPVOID addr, SIZE_T size, DWORD type)
     return g_origVirtualFree(addr, size, type);
 }
 
+// GetProcAddress 的 hook。
+//
+// 为什么需要它:
+//   有些代码不通过导入表, 而是用 GetProcAddress 直接取 ntdll / kernel32 的导出
+//   地址 (自实现的内存管理器、一些第三方 SDK 常见)。这种调用**没有 IAT 槽位**,
+//   靠 IAT 改写抓不到 —— 除非把 GetProcAddress 本身也拦下来, 在它返回时把
+//   "目标分配函数的地址"换成我们的 hook 地址。
+//
+// 只换那 5 个目标函数, 其余一律原样返回, 对调用方完全透明。
+// 固有限制: 在我们改写之前就已经拿到地址并缓存起来的调用方仍然绕得过 ——
+// 注入总是晚于进程启动, 这是这类手段的共同限制。
+FARPROC WINAPI hookGetProcAddress(HMODULE module, LPCSTR name)
+{
+    FARPROC real = g_origGetProcAddress ? g_origGetProcAddress(module, name) : nullptr;
+    if (!real || !g_hookGetProcAddress)
+        return real;
+    void *target = reinterpret_cast<void *>(real);
+    if (target == reinterpret_cast<void *>(g_origRtlAllocateHeap))
+        return reinterpret_cast<FARPROC>(&hookRtlAllocateHeap);
+    if (target == reinterpret_cast<void *>(g_origRtlReAllocateHeap))
+        return reinterpret_cast<FARPROC>(&hookRtlReAllocateHeap);
+    if (target == reinterpret_cast<void *>(g_origRtlFreeHeap))
+        return reinterpret_cast<FARPROC>(&hookRtlFreeHeap);
+    if (target == reinterpret_cast<void *>(g_origVirtualAlloc))
+        return reinterpret_cast<FARPROC>(&hookVirtualAlloc);
+    if (target == reinterpret_cast<void *>(g_origVirtualFree))
+        return reinterpret_cast<FARPROC>(&hookVirtualFree);
+    return real;
+}
+
 // ---------------------------------------------------------------------------
 // IAT 改写
 // ---------------------------------------------------------------------------
@@ -578,6 +613,8 @@ size_t patchModule(HMODULE module)
                     hook = reinterpret_cast<void *>(&hookVirtualAlloc);
                 else if (g_hookVirtual && current == reinterpret_cast<void *>(g_origVirtualFree))
                     hook = reinterpret_cast<void *>(&hookVirtualFree);
+                else if (g_hookGetProcAddress && current == reinterpret_cast<void *>(g_origGetProcAddress))
+                    hook = reinterpret_cast<void *>(&hookGetProcAddress);
                 if (!hook)
                     continue;
                 if (current == hook)
@@ -1008,7 +1045,10 @@ bool start(const Options &options)
         reinterpret_cast<void *>(GetProcAddress(kernel32, "VirtualAlloc")));
     g_origVirtualFree = reinterpret_cast<PFN_VirtualFree>(
         reinterpret_cast<void *>(GetProcAddress(kernel32, "VirtualFree")));
-    if (!g_origRtlAllocateHeap || !g_origRtlFreeHeap)
+    // GetProcAddress 自身也要留一份原始指针: hook 里直接调它, 避免自己 hook 自己
+    g_origGetProcAddress = reinterpret_cast<PFN_GetProcAddress>(
+        reinterpret_cast<void *>(GetProcAddress(kernel32, "GetProcAddress")));
+    if (!g_origRtlAllocateHeap || !g_origRtlFreeHeap || !g_origGetProcAddress)
         return false;
     traceLog("原始函数已解析: RtlAllocateHeap=%p VirtualAlloc=%p",
              (void *)g_origRtlAllocateHeap, (void *)g_origVirtualAlloc);
@@ -1089,7 +1129,9 @@ bool start(const Options &options)
     g_hookHeap = hookEnabled("MEMTRACK_HOOK_HEAP", true);
     g_hookVirtual = hookEnabled("MEMTRACK_HOOK_VIRTUAL", true)
                     && g_rt.opt.hookVirtualAlloc;
-    traceLog("hook 开关: heap=%d virtual=%d", g_hookHeap ? 1 : 0, g_hookVirtual ? 1 : 0);
+    g_hookGetProcAddress = hookEnabled("MEMTRACK_HOOK_GETPROCADDRESS", true);
+    traceLog("hook 开关: heap=%d virtual=%d getprocaddress=%d",
+             g_hookHeap ? 1 : 0, g_hookVirtual ? 1 : 0, g_hookGetProcAddress ? 1 : 0);
 
     g_running.store(true);
     // 开关: 只记录不改写 (用于排查"改写 IAT 本身是否引入问题")
@@ -1262,6 +1304,7 @@ void dump(const std::string &path)
     jsonOut << "  \"pid\": " << GetCurrentProcessId() << ",\n";
     jsonOut << "  \"minBytes\": " << g_rt.opt.minBytes << ",\n";
     jsonOut << "  \"watchDlls\": " << (g_watchDlls.load() ? "true" : "false") << ",\n";
+    jsonOut << "  \"hookGetProcAddress\": " << (g_hookGetProcAddress ? "true" : "false") << ",\n";
     jsonOut << "  \"dllLoadNotifications\": " << g_dllLoadNotifications.load() << ",\n";
     jsonOut << "  \"lateModulesPatched\": " << g_lateModulesPatched.load() << ",\n";
     jsonOut << "  \"unloadedModules\": " << g_unloadedModules.load() << ",\n";
@@ -1347,6 +1390,7 @@ void dump(const std::string &path)
             << "  仍存活: " << humanBytes(g_liveBytes.load())
             << "  丢弃: " << g_dropped.load() << "\n";
         txt << "阈值: >= " << humanBytes(g_rt.opt.minBytes) << "\n";
+        txt << "GetProcAddress 拦截: " << (g_hookGetProcAddress ? "开启" : "关闭") << "\n";
         txt << "后加载 DLL 监听: " << (g_watchDlls.load() ? "开启" : "关闭")
             << "  加载通知 " << g_dllLoadNotifications.load()
             << "  事后补改 " << g_lateModulesPatched.load()

@@ -1,0 +1,969 @@
+{
+  "generatedAt": "2026-12-08 08:24:01",
+  "seeds": 32,
+  "minBytes": 16384,
+  "script": "home,list,gallery,heavy,home,list,gallery,heavy",
+  "controlTotals": {
+    "records": 398,
+    "allocBytes": 368378264,
+    "liveBytes": 151088228,
+    "dropped": 0
+  },
+  "controlTopSites": [
+    {
+      "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+      "liveBytes": 124297568
+    },
+    {
+      "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+      "liveBytes": 11943936
+    },
+    {
+      "site": "amdxx64!boost::serialization::singleton<std::set<boost::serialization::void_cast_detail::void_caster const * __ptr64,boost::serialization::void_cast_detail::void_caster_compare,std::allocator<boost::serialization::void_cast_detail::void_caster const * __ptr64> > >::is_destroyed",
+      "liveBytes": 10258218
+    },
+    {
+      "site": "Qt6Gui!QEdidParser::parseEdidString",
+      "liveBytes": 3296368
+    },
+    {
+      "site": "amdxx64!",
+      "liveBytes": 344064
+    }
+  ],
+  "rounds": [
+    {
+      "seed": 0,
+      "signature": "image",
+      "params": {
+        "height": 2048,
+        "width": 2560
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 160.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 160.00 MB / 期望 160.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 160.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 167772160,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 1,
+      "signature": "object",
+      "params": {
+        "arrayLength": 48280,
+        "instancesPerRound": 11
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 131.08 MB, 第 1 名)",
+        "C2_magnitude": "实测存活 131.08 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 131.08 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+        "liveBytes": 137445376,
+        "count": 378
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 2,
+      "signature": "window",
+      "params": {
+        "itemsPerView": 161,
+        "viewsPerRound": 1
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 5.64 MB, 第 4 名)",
+        "C2_magnitude": "实测存活 5.64 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 3.14 MB, 本轮 5.64 MB",
+        "C4_rank": "命中站点在工具结论里排第 4 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 1102163040,
+        "count": 528
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 3,
+      "signature": "object",
+      "params": {
+        "arrayLength": 47293,
+        "instancesPerRound": 10
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 137.68 MB, 第 1 名)",
+        "C2_magnitude": "实测存活 137.68 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 137.68 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+        "liveBytes": 144363520,
+        "count": 394
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 4,
+      "signature": "component",
+      "params": {
+        "literalCount": 97816
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QmlIR::QmlUnitGenerator::generate (存活 12.69 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 12.69 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 12.69 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 5,
+      "signature": "object",
+      "params": {
+        "arrayLength": 54143,
+        "instancesPerRound": 8
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 100.41 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 100.41 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 100.41 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 6,
+      "signature": "image",
+      "params": {
+        "height": 2560,
+        "width": 2560
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 200.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 200.00 MB / 期望 200.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 200.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 209715200,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 7,
+      "signature": "object",
+      "params": {
+        "arrayLength": 52119,
+        "instancesPerRound": 12
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 144.20 MB, 第 1 名)",
+        "C2_magnitude": "实测存活 144.20 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 144.20 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+        "liveBytes": 151207936,
+        "count": 412
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 8,
+      "signature": "image",
+      "params": {
+        "height": 4096,
+        "width": 3072
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 336.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 336.00 MB / 期望 384.00 MB = 0.875 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 336.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 352321536,
+        "count": 14
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 9,
+      "signature": "window",
+      "params": {
+        "itemsPerView": 160,
+        "viewsPerRound": 3
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 10.17 MB, 第 4 名)",
+        "C2_magnitude": "实测存活 10.17 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 3.14 MB, 本轮 10.17 MB",
+        "C4_rank": "命中站点在工具结论里排第 4 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 2430337072,
+        "count": 1429
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 10,
+      "signature": "window",
+      "params": {
+        "itemsPerView": 361,
+        "viewsPerRound": 1
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 5.62 MB, 第 4 名)",
+        "C2_magnitude": "实测存活 5.62 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 3.14 MB, 本轮 5.62 MB",
+        "C4_rank": "命中站点在工具结论里排第 4 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 1102163040,
+        "count": 561
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 11,
+      "signature": "object",
+      "params": {
+        "arrayLength": 56991,
+        "instancesPerRound": 2
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 31.72 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 31.72 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 31.72 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 12,
+      "signature": "object",
+      "params": {
+        "arrayLength": 52568,
+        "instancesPerRound": 11
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 146.30 MB, 第 1 名)",
+        "C2_magnitude": "实测存活 146.30 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 146.30 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId",
+        "liveBytes": 153411584,
+        "count": 420
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 13,
+      "signature": "window",
+      "params": {
+        "itemsPerView": 301,
+        "viewsPerRound": 2
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 8.24 MB, 第 4 名)",
+        "C2_magnitude": "实测存活 8.24 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 3.14 MB, 本轮 8.24 MB",
+        "C4_rank": "命中站点在工具结论里排第 4 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 1970909504,
+        "count": 1074
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 14,
+      "signature": "object",
+      "params": {
+        "arrayLength": 45646,
+        "instancesPerRound": 6
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 81.98 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 81.98 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 81.98 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 15,
+      "signature": "window",
+      "params": {
+        "itemsPerView": 173,
+        "viewsPerRound": 2
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 8.58 MB, 第 4 名)",
+        "C2_magnitude": "实测存活 8.58 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 3.14 MB, 本轮 8.58 MB",
+        "C4_rank": "命中站点在工具结论里排第 4 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 2080028512,
+        "count": 1089
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 16,
+      "signature": "object",
+      "params": {
+        "arrayLength": 53778,
+        "instancesPerRound": 6
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 75.38 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 75.38 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 75.38 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 17,
+      "signature": "image",
+      "params": {
+        "height": 4096,
+        "width": 2560
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 280.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 280.00 MB / 期望 320.00 MB = 0.875 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 280.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 293601280,
+        "count": 14
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 18,
+      "signature": "image",
+      "params": {
+        "height": 2560,
+        "width": 3072
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 240.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 240.00 MB / 期望 240.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 240.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 251658240,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 19,
+      "signature": "component",
+      "params": {
+        "literalCount": 133256
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QmlIR::QmlUnitGenerator::generate (存活 15.12 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 15.12 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 15.12 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 20,
+      "signature": "image",
+      "params": {
+        "height": 4096,
+        "width": 2048
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 256.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 256.00 MB / 期望 256.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 256.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 268435456,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 21,
+      "signature": "object",
+      "params": {
+        "arrayLength": 56306,
+        "instancesPerRound": 3
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 46.93 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 46.93 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 46.93 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 22,
+      "signature": "image",
+      "params": {
+        "height": 3072,
+        "width": 2560
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 240.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 240.00 MB / 期望 240.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 240.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 251658240,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 23,
+      "signature": "image",
+      "params": {
+        "height": 2048,
+        "width": 2048
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 128.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 128.00 MB / 期望 128.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 128.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 134217728,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 24,
+      "signature": "image",
+      "params": {
+        "height": 2048,
+        "width": 2560
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 160.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 160.00 MB / 期望 160.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 160.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 167772160,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 25,
+      "signature": "object",
+      "params": {
+        "arrayLength": 52445,
+        "instancesPerRound": 6
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId (存活 92.05 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 92.05 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 11.39 MB, 本轮 92.05 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 26,
+      "signature": "image",
+      "params": {
+        "height": 2048,
+        "width": 3072
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QImageData::create (存活 192.00 MB, 第 1 名)",
+        "C2_magnitude": "实测 192.00 MB / 期望 192.00 MB = 1.000 倍 (允许 0.6~1.6)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 192.00 MB",
+        "C4_rank": "命中站点在工具结论里排第 1 (要求前 5)"
+      },
+      "topSite": {
+        "site": "Qt6Gui!QImageData::create",
+        "liveBytes": 201326592,
+        "count": 16
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 27,
+      "signature": "component",
+      "params": {
+        "literalCount": 103210
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QmlIR::QmlUnitGenerator::generate (存活 11.71 MB, 第 3 名)",
+        "C2_magnitude": "实测存活 11.71 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 11.71 MB",
+        "C4_rank": "命中站点在工具结论里排第 3 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 28,
+      "signature": "component",
+      "params": {
+        "literalCount": 113010
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QmlIR::QmlUnitGenerator::generate (存活 14.66 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 14.66 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 14.66 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 29,
+      "signature": "component",
+      "params": {
+        "literalCount": 78069
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QmlIR::QmlUnitGenerator::generate (存活 10.13 MB, 第 3 名)",
+        "C2_magnitude": "实测存活 10.13 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 10.13 MB",
+        "C4_rank": "命中站点在工具结论里排第 3 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 30,
+      "signature": "component",
+      "params": {
+        "literalCount": 108041
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Qml!QmlIR::QmlUnitGenerator::generate (存活 14.01 MB, 第 2 名)",
+        "C2_magnitude": "实测存活 14.01 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 0.00 MB, 本轮 14.01 MB",
+        "C4_rank": "命中站点在工具结论里排第 2 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 124297568,
+        "count": 33
+      },
+      "blindCheckProblems": []
+    },
+    {
+      "seed": 31,
+      "signature": "window",
+      "params": {
+        "itemsPerView": 364,
+        "viewsPerRound": 1
+      },
+      "verdict": "PASS",
+      "checks": {
+        "C1_hit": true,
+        "C2_magnitude": true,
+        "C3_discrimination": true,
+        "C4_rank": true
+      },
+      "checkDetails": {
+        "C1_hit": "命中 Qt6Gui!QEdidParser::parseEdidString (存活 5.27 MB, 第 4 名)",
+        "C2_magnitude": "实测存活 5.27 MB (下限 2.00 MB)",
+        "C3_discrimination": "对照组同一模块+符号存活 3.14 MB, 本轮 5.27 MB",
+        "C4_rank": "命中站点在工具结论里排第 4 (要求前 5)"
+      },
+      "topSite": {
+        "site": "amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data",
+        "liveBytes": 979929856,
+        "count": 528
+      },
+      "blindCheckProblems": []
+    }
+  ],
+  "passRate": 1.0,
+  "confusionMatrix": {
+    "image": {
+      "image": {
+        "hit": 10,
+        "rounds": 10
+      },
+      "component": {
+        "hit": 0,
+        "rounds": 10
+      },
+      "object": {
+        "hit": 0,
+        "rounds": 10
+      },
+      "window": {
+        "hit": 0,
+        "rounds": 10
+      }
+    },
+    "object": {
+      "image": {
+        "hit": 0,
+        "rounds": 10
+      },
+      "component": {
+        "hit": 0,
+        "rounds": 10
+      },
+      "object": {
+        "hit": 10,
+        "rounds": 10
+      },
+      "window": {
+        "hit": 0,
+        "rounds": 10
+      }
+    },
+    "window": {
+      "image": {
+        "hit": 0,
+        "rounds": 6
+      },
+      "component": {
+        "hit": 0,
+        "rounds": 6
+      },
+      "object": {
+        "hit": 0,
+        "rounds": 6
+      },
+      "window": {
+        "hit": 6,
+        "rounds": 6
+      }
+    },
+    "component": {
+      "image": {
+        "hit": 0,
+        "rounds": 6
+      },
+      "component": {
+        "hit": 6,
+        "rounds": 6
+      },
+      "object": {
+        "hit": 0,
+        "rounds": 6
+      },
+      "window": {
+        "hit": 0,
+        "rounds": 6
+      }
+    }
+  }
+}

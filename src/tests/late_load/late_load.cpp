@@ -21,8 +21,29 @@ extern "C" __declspec(dllimport) PVOID __stdcall RtlAllocateHeap(HANDLE heap, DW
 namespace {
 
 void *g_keep = nullptr;
+void *g_keep_gpa = nullptr;
 
 } // namespace
+
+// 另一条路径: 用 GetProcAddress 直接取 ntdll 的导出地址。
+//
+// 这种调用**没有 IAT 槽位**(它拿到的是 ntdll 导出表的地址, 不是本 DLL 导入表
+// 里的槽位), 所以靠 IAT 改写抓不到 —— 只有把 GetProcAddress 本身也拦下来,
+// 在它返回时把地址换成 hook, 才拦得住。
+extern "C" __declspec(dllexport) void *WINAPI LateAllocViaGetProcAddress(size_t bytes)
+{
+    typedef PVOID(__stdcall *PFN_RtlAllocateHeap)(HANDLE, DWORD, SIZE_T);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    if (!ntdll)
+        return nullptr;
+    PFN_RtlAllocateHeap fn =
+        reinterpret_cast<PFN_RtlAllocateHeap>(GetProcAddress(ntdll, "RtlAllocateHeap"));
+    if (!fn)
+        return nullptr;
+    void *p = fn(GetProcessHeap(), 0, bytes);
+    g_keep_gpa = p;   // 故意不释放
+    return p;
+}
 
 extern "C" __declspec(dllexport) void *WINAPI LateAlloc(size_t bytes)
 {

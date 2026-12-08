@@ -1,13 +1,14 @@
 ==== memtrack 分配归因摘要 ====
 记录条数: 1  总分配: 8.00 MB  仍存活: 8.00 MB  丢弃: 0
 阈值: >= 1.00 MB
+GetProcAddress 拦截: 开启
 后加载 DLL 监听: 开启  加载通知 1  事后补改 1  卸载 0  未解析 0
 符号化: 已启用
 
 ---- 按调用点汇总 (按分配总量) ----
 [8.00 MB / 存活 8.00 MB / 1 次] late_load!LateAlloc
-      0x7FFD732A103D  late_load!LateAlloc
-      0x7FF6820A2BF0  late_load_host!wmain
-      0x7FF6820A318F  late_load_host!__scrt_common_main_seh
+      0x7FFDA1B4103D  late_load!LateAlloc
+      0x7FF6F2CD2E33  late_load_host!wmain
+      0x7FF6F2CD341F  late_load_host!__scrt_common_main_seh
       0x7FFDD577DDA7  KERNEL32!BaseThreadInitThunk
       0x7FFDD6879C5C  ntdll!RtlUserThreadStart

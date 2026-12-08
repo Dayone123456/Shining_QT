@@ -777,11 +777,51 @@ memtrack 原本只在 `start()` 时枚举一次已加载模块, 改写它们 IAT
 不能把工具结论里靠前的站点直接当 bug 列表。要么用无泄漏对照组做判别(C3),
 要么把 C4 的排名门槛放宽, 要么把 `MEMTRACK_MIN_BYTES` 抬到与驱动开销同一量级。
 
+### 4.14 GetProcAddress 直取导出地址的盲区与修复(2026-12-08)
+
+4.13 补的是“后加载的模块”。还有一个**同类型**的盲区, 上一轮写进了诚实清单:
+**代码用 `GetProcAddress` 直接取 ntdll / kernel32 的导出地址** —— 这种调用
+没有 IAT 槽位, IAT 改写够不着, 那部分分配同样**静默丢失**。
+
+#### 4.14.1 修法
+
+把 `GetProcAddress` 本身也纳入 IAT 改写, 在它返回时把“目标分配函数的地址”
+换成我们的 hook 地址:
+
+```
+GetProcAddress(ntdll, "RtlAllocateHeap")
+  -> 原地址:  ntdll!RtlAllocateHeap      (绕过 hook)
+  -> 新地址:  hookRtlAllocateHeap         (走 hook, 记录得到)
+```
+
+只换那 5 个目标函数, 其余原样返回, 对调用方完全透明。按**解析出来的地址**比较
+而不是按名字, 所以“按序号取”和转发导出(kernel32 的 `VirtualAlloc` 实际在
+kernelbase)都能覆盖。
+
+不去改 ntdll / kernelbase 的导出地址表(EAT), 是因为那是**改系统 DLL 的数据段**,
+影响面与风险都远大于“进程内拦一层 GetProcAddress”。
+
+#### 4.14.2 回归测试(同样带负对照)
+
+靶子 `late_load.dll` 新增 `LateAllocViaGetProcAddress`: 用 `GetProcAddress`
+取 `ntdll!RtlAllocateHeap` 再分配。
+
+| 场景 | 期望 | 实测 |
+|---|---|---|
+| `MEMTRACK_HOOK_GETPROCADDRESS=1` | 抓到 8 MB 分配 | **抓到**, 8388608 字节, 归因到 `late_load!LateAllocViaGetProcAddress` |
+| `MEMTRACK_HOOK_GETPROCADDRESS=0`(负对照) | 抓不到 | **0 条记录** |
+
+#### 4.14.3 固有限制
+
+**注入之前就已经拿到并缓存了地址的调用方仍然绕得过。** 注入总是晚于进程启动 ——
+这是这类手段的共同限制。同理, 绕开 ntdll 的私有系统例程、驱动内部分配、
+GPU 侧显存, 依然不在覆盖范围内。
+
 ---
 
 ## 8. 本次预研**没有**做到的部分(诚实清单)
 
-> 本表在**第五轮(后加载模块覆盖)后**已更新。
+> 本表在**第六轮(GetProcAddress 盲区)后**已更新。
 > 已完成的项从"未实测"改成了实测结论; 仍然做不到的, 写清楚**为什么做不到**。
 
 | 项 | 状态 | 原因 |
@@ -800,7 +840,7 @@ memtrack 原本只在 `start()` 时枚举一次已加载模块, 改写它们 IAT
 | 盲测结论的独立复现 | **已实测** | 全新克隆里从零编译 + 重跑 32 轮: verdict / 四条判据 / 命中站点 / 混淆矩阵对角线 32/32 一致, 真值文件逐字节一致; 非对角线抖动一格, 不影响任何一轮 PASS/FAIL; 详见 4.12 节 |
 | 后加载的模块(插件/延迟加载的库) | **已实测** | 注入之后才 LoadLibrary 进来的 `late_load.dll`, 它的 8 MB 分配被抓到并归因到 `late_load!LateAlloc`; 关闭特性的负对照里抓不到; 卸载该 DLL 后宿主不崩。详见 4.13 节 |
 | 噪声地板的真实高度 | **已实测** | 后加载模块补上之后, 无泄漏对照组的存活总量从 15.97 MB 变成 **150.87 MB**, top 站点从 `Qt6Qml!QQmlJS::Parser::reparseAsQualifiedId` 11.39 MB 变成 **AMD 显卡驱动 `amdxx64.dll` 118.54 MB** —— 之前的 11.39 MB 是漏计。真实工程里驱动开销常常比泄漏还大, 不能把工具结论靠前的站点直接当 bug 列表 |
-| 用 GetProcAddress 直接取 ntdll 导出地址的代码 | **做不到** | 这种调用没有 IAT 槽位, IAT 改写够不着; 要覆盖得改成导出表 inline patch(本轮没做) |
+| 用 GetProcAddress 直接取 ntdll 导出地址的代码 | **已实测(有条件)** | 2026-12-08 补上: 把 `GetProcAddress` 本身也纳入 IAT 改写, 返回时把目标分配函数的地址换成 hook 地址。**局限**: 注入之前就拿到并缓存了地址的调用方仍然绕得过(注入总是晚于进程启动) |
 | 应用自身帧到"文件:行" | **已实测** | memtrack 与 etlstack 均给出 `MultiPageApp.cpp:178` 这类结果, 前提是 exe 同目录有 PDB |
 | Qt 内部帧到"文件:行" | **做不到** | 官方 Qt 包不含 PDB(其 PDB 路径指向 Qt 私有构建机 `C:\Users\qt\work\qt\...`); 只能到函数名(导出表) |
 | 无 PDB 模块的函数名 | 降级处理 | DbgHelp 回退到"最近的导出符号", 名字是错的 → etlstack 按位移阈值判定并显示为 `模块![?无本地PDB, 仅导出符号, 位移 +0xNNN]`, 不把错名字当事实 |

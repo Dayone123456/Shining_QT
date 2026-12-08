@@ -143,6 +143,7 @@ python scripts\analyze_alloc_trace.py results\chain\memtrack_image.json --vad re
 | `MEMTRACK_FLUSH_SEC` | 定时落盘间隔秒数 |
 | `MEMTRACK_VERBOSE` | 详细日志 |
 | `MEMTRACK_WATCH_DLLS` | 是否监听**后加载**的 DLL(默认 1; 置 0 退回"只改写启动时已加载的模块") |
+| `MEMTRACK_HOOK_GETPROCADDRESS` | 是否拦截 `GetProcAddress`(默认 1; 置 0 就不截"直接取导出地址"的用法) |
 | `MEMTRACK_NO_HOOK` / `MEMTRACK_HOOK_HEAP` / `MEMTRACK_HOOK_VIRTUAL` | 开关各类 hook |
 
 > **调阈值很重要**: 默认只记 1 MB 以上的分配, 正好过滤掉 Qt 内部的小对象,
@@ -193,6 +194,46 @@ ucrtbase 的 IAT 槽位, 那条路与"后加载模块"无关, 测了等于没测
 
 负对照是这条测试能算数的前提: 只跑"开启"那一遍, 说明不了抓到的那笔
 确实是这个特性带来的。
+
+### 3.6 GetProcAddress 直取导出地址(2026-12-08 补上)
+
+**问题**: 有些代码不通过导入表, 而是用 `GetProcAddress` 直接取 ntdll / kernel32
+的导出地址(自实现的内存管理器、一些第三方 SDK 常见)。这种调用**没有 IAT 槽位** ——
+它拿到的是导出表的地址, 不是本模块导入表里的槽位 —— 所以 IAT 改写根本够不着它,
+那部分分配同样会**静默丢失**。
+
+**修法**: 把 `GetProcAddress` 本身也纳入 IAT 改写, 在它返回时把"目标分配函数的
+地址"换成我们的 hook 地址:
+
+```
+GetProcAddress(ntdll, "RtlAllocateHeap")
+  -> 原地址:  ntdll!RtlAllocateHeap      (绕过了 hook)
+  -> 新地址:  我们的 hookRtlAllocateHeap  (走 hook, 记录得到)
+```
+
+只换那 5 个目标函数(`RtlAllocateHeap` / `RtlReAllocateHeap` / `RtlFreeHeap` /
+`VirtualAlloc` / `VirtualFree`), 其余一律原样返回, 对调用方完全透明。
+按**解析出来的地址**比较而不是按名字, 所以"按序号取"和转发导出(kernel32 的
+`VirtualAlloc` 实际在 kernelbase)都能覆盖。
+
+**为什么不去改导出表**: 改 ntdll / kernelbase 的导出地址表(EAT)也能让
+`GetProcAddress` 返回我们的地址, 但那是**改系统 DLL 的数据段**, 影响面和风险
+都比"进程内拦一层 GetProcAddress"大得多。后者纯进程内、可随时还原。
+
+**固有限制**: 在我们改写**之前**就已经拿到地址并缓存起来的调用方仍然绕得过。
+注入总是晚于进程启动 —— 这是这类手段的共同限制, 写在这里免得误以为它是全覆盖。
+
+**回归测试**: `scripts\tools\12_late_load_regression.py` 里两个场景 ——
+靶子 `late_load.dll` 新增 `LateAllocViaGetProcAddress`(用 GetProcAddress 取
+ntdll 的 `RtlAllocateHeap` 再分配):
+
+| 场景 | 期望 | 实测 |
+|---|---|---|
+| `MEMTRACK_HOOK_GETPROCADDRESS=1` | 抓到 `late_load!LateAllocViaGetProcAddress` 的 8 MB 分配 | **抓到**, 8388608 字节 |
+| `MEMTRACK_HOOK_GETPROCADDRESS=0`(负对照) | 抓不到 | **0 条记录** |
+
+负对照的意义: 只跑"开启"那一遍, 说明不了抓到的那笔确实是这个拦截带来的
+(它完全可能是别的路径捡到的)。
 
 ## 4. 本工程的实测结果(这是这一招的价值所在)
 
@@ -259,6 +300,7 @@ Finish with:  memtrack_inject 28304 --stop
 | **PowerShell 读 UTF-8 文件用默认编码** | 中文全变乱码 | `Get-Content -Encoding UTF8`; Python 脚本里 `sys.stdout.reconfigure(encoding="utf-8")` |
 | **照抄文档里的 DLL 通知结构布局** | `Loaded.DllBase` 取到的是堆地址, 一个 IAT 槽位都匹配不上, 表现为"加载通知收到了但没改到任何东西" | 不猜布局: 扫候选指针, 用"对齐 + DOS 头 + NT 头"认出模块基址。实测 DllBase 在负载的 +24 偏移 |
 | **还原 IAT 时不区分模块是否已卸载** | 往已释放的页面写, **把被测进程写崩** | 槽位记录属主模块, 收到卸载通知时先摘掉 |
+| **只改写 IAT, 忘了 GetProcAddress 那条路** | 直接取导出地址的调用没有 IAT 槽位, 分配**静默丢失**, 报告上看不出来 | 把 `GetProcAddress` 也纳入改写, 返回时替换目标函数的地址; 局限是"注入前就缓存了地址"的调用方仍然绕得过 |
 | **落盘线程在持锁状态下拷贝 vector** | **被测进程直接 abort(0xC0000409)** —— 拷贝 `std::vector` 要分配内存, 重入 hook, 同一线程第二次 lock 同一个 `std::mutex`, MSVC 抛 `std::system_error` (resource deadlock), terminate | 落盘期间置一个 `g_paused` 原子标志让 hook 跳过记录; 并且先 `reserve` 再 `assign`, 保证持锁期间不发生重新分配。这条只有跑得够久才会暴露: 之前的用例都在 5 秒的自动落盘周期之前就结束了 |
 
 ## 6. 本次预研的验证结果
@@ -278,6 +320,7 @@ Finish with:  memtrack_inject 28304 --stop
 | **etlstack 的符号化经验（可复用）** | **已实测** | `etlstack` 复用本工程原生 `symaddr.exe` 做符号化(`src\tools\etlstack\SymbolService.cs`): TraceEvent 自带解析器依赖 DIA(`msdia140.dll`), 本机 DIA 未注册 COM → 所有帧只有模块名; C# 直接 P/Invoke DbgHelp 也失败(`SymFromAddr` / `SymGetModuleInfo64` 一律返回 **87 = ERROR_INVALID_PARAMETER**)。详见 05 篇第 6 节 |
 
 | **后加载的模块(插件/延迟加载的库)** | **已实测** | 注入之后才 LoadLibrary 进来的 `late_load.dll`, 它的 8 MB 分配被抓到并归因到 `late_load!LateAlloc`(带 `late_load.cpp:32`); 关闭 `MEMTRACK_WATCH_DLLS` 的负对照里抓不到; 卸载该 DLL 后宿主不崩。详见 3.5 节与 `scripts\tools\12_late_load_regression.py` |
+| **GetProcAddress 直取 ntdll 导出的分配** | **已实测** | 靶子 `late_load.dll` 用 `GetProcAddress` 取 `ntdll!RtlAllocateHeap` 再分配 8 MB, 被抓到并归因到 `late_load!LateAllocViaGetProcAddress`; 关闭 `MEMTRACK_HOOK_GETPROCADDRESS` 的负对照里抓不到。详见 3.6 节 |
 | **盲测: 不知道答案时能不能定位未知泄漏** | **已实测** | `multipage_harness --leak-random <seed>` 让种子在进程内随机决定泄漏签名与量级, 真值写独立文件, 工具链看不到; 32 轮全部 PASS, 混淆矩阵为干净对角线。详见 `docs/blind-leak-verification.md` |
 
 **还没做的**:

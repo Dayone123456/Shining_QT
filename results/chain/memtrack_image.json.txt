@@ -1,20 +1,29 @@
 ==== memtrack 分配归因摘要 ====
-记录条数: 32  总分配: 1.25 GB  仍存活: 1.00 GB  丢弃: 0
+记录条数: 33  总分配: 1.35 GB  仍存活: 1.10 GB  丢弃: 0
 阈值: >= 16.00 MB
+GetProcAddress 拦截: 开启
+后加载 DLL 监听: 开启  加载通知 35  事后补改 25  卸载 5  未解析 0
 符号化: 已启用
 
 ---- 按调用点汇总 (按分配总量) ----
 [1.00 GB / 存活 1.00 GB / 16 次] Qt6Gui!QImageData::create
-      0x7FF6572A7969  multipage_harness!memtrack::`anonymous namespace'::captureFrames
-      0x7FF6572ACA84  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
-      0x7FF6572AAD55  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FF6CEF89ED9  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6CEF8FAF4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6CEF8DC60  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
       0x7FFDD43150D9  ucrtbase!malloc_base
-      0x7FFC7F4E5B15  Qt6Gui!QImageData::create
-      0x7FFC7F4D7299  Qt6Gui!QImage::QImage
+      0x7FFCE7DC5B15  Qt6Gui!QImageData::create
+      0x7FFCE7DB7299  Qt6Gui!QImage::QImage
 [256.00 MB / 存活 0 B / 16 次] Qt6Core!QArrayData::allocate1
-      0x7FF6572A7969  multipage_harness!memtrack::`anonymous namespace'::captureFrames
-      0x7FF6572ACA84  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
-      0x7FF6572AAD55  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
+      0x7FF6CEF89ED9  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6CEF8FAF4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6CEF8DC60  multipage_harness!memtrack::`anonymous namespace'::hookRtlAllocateHeap
       0x7FFDD43150D9  ucrtbase!malloc_base
-      0x7FFCAA7F7AC3  Qt6Core!QArrayData::allocate1
-      0x7FFCAA791980  Qt6Core!QByteArray::reallocData
+      0x7FFD1F3C7AC3  Qt6Core!QArrayData::allocate1
+      0x7FFD1F361980  Qt6Core!QByteArray::reallocData
+[97.66 MB / 存活 97.66 MB / 1 次] amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data
+      0x7FF6CEF89ED9  multipage_harness!memtrack::`anonymous namespace'::captureFrames
+      0x7FF6CEF8FAF4  multipage_harness!memtrack::`anonymous namespace'::recordAllocation
+      0x7FF6CEF8DEDD  multipage_harness!memtrack::`anonymous namespace'::hookVirtualAlloc
+      0x7FFDC94C4EF3  amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data
+      0x7FFDC87F646A  amdxx64!
+      0x7FFDC8C6C553  amdxx64!AmdD3D11CreateDeviceAndSwapChainExt

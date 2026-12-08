@@ -40,6 +40,7 @@ int wmain(int argc, wchar_t **argv)
     std::wstring stopFile;
     unsigned long long allocBytes = 8ull << 20;   // 8 MB
     long freeAfterMs = -1;                       // >=0: 分配后等这么久就 FreeLibrary
+    std::wstring viaMode = L"direct";            // direct | gpa
 
     for (int i = 1; i + 1 < argc; i += 2) {
         const std::wstring key = argv[i];
@@ -54,6 +55,8 @@ int wmain(int argc, wchar_t **argv)
             allocBytes = _wtoi64(val.c_str());
         else if (key == L"--free-after")
             freeAfterMs = _wtoi(val.c_str());
+        else if (key == L"--via")
+            viaMode = val;
     }
 
     if (dllPath.empty() || goFile.empty()) {
@@ -77,10 +80,11 @@ int wmain(int argc, wchar_t **argv)
     }
 
     typedef void *(WINAPI *PFN_LateAlloc)(size_t);
+    const char *exportName = (viaMode == L"gpa") ? "LateAllocViaGetProcAddress" : "LateAlloc";
     PFN_LateAlloc lateAlloc =
-        reinterpret_cast<PFN_LateAlloc>(GetProcAddress(h, "LateAlloc"));
+        reinterpret_cast<PFN_LateAlloc>(GetProcAddress(h, exportName));
     if (!lateAlloc) {
-        fprintf(stderr, "GetProcAddress(LateAlloc) failed\n");
+        fprintf(stderr, "GetProcAddress(%s) failed\n", exportName);
         return 5;
     }
 

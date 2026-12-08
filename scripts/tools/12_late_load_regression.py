@@ -75,10 +75,13 @@ def wait_for_text(path, needle, timeout):
     return False
 
 
-def run_scenario(bin_dir, workdir, watch, alloc_bytes, free_after_ms=0):
+def run_scenario(bin_dir, workdir, watch, alloc_bytes, free_after_ms=0,
+                  via="direct", hook_gpa=True):
     tag = "watch_on" if watch else "watch_off"
     if free_after_ms > 0:
         tag = "watch_on_unload"
+    if via == "gpa":
+        tag = tag + ("_gpa_on" if hook_gpa else "_gpa_off")
     os.makedirs(workdir, exist_ok=True)
     go_file = os.path.join(workdir, tag + ".go")
     stop_file = os.path.join(workdir, tag + ".stop")
@@ -91,6 +94,7 @@ def run_scenario(bin_dir, workdir, watch, alloc_bytes, free_after_ms=0):
 
     env = os.environ.copy()
     env["MEMTRACK_WATCH_DLLS"] = "1" if watch else "0"
+    env["MEMTRACK_HOOK_GETPROCADDRESS"] = "1" if hook_gpa else "0"
     env["MEMTRACK_MIN_BYTES"] = str(1024 * 1024)
     env["MEMTRACK_FLUSH_SEC"] = "0"          # 不开定时落盘 -> 没有"重新枚举"兜底
     env["MEMTRACK_OUT"] = trace_path
@@ -102,7 +106,8 @@ def run_scenario(bin_dir, workdir, watch, alloc_bytes, free_after_ms=0):
     memtrack = os.path.join(bin_dir, "MemTrack.dll")
 
     cmd = [host, "--dll", dll, "--go-file", go_file,
-           "--stop-file", stop_file, "--bytes", str(alloc_bytes)]
+           "--stop-file", stop_file, "--bytes", str(alloc_bytes),
+           "--via", via]
     if free_after_ms > 0:
         cmd += ["--free-after", str(free_after_ms)]
     out_fp = open(stdout_path, "wb")
@@ -150,6 +155,8 @@ def run_scenario(bin_dir, workdir, watch, alloc_bytes, free_after_ms=0):
         "tag": tag,
         "watchDlls": watch,
         "freeAfterMs": free_after_ms,
+        "via": via,
+        "hookGpa": hook_gpa,
         "tracePath": trace_path,
         "hostStdout": stdout_path,
         "hostStderr": stderr_path,
@@ -213,15 +220,24 @@ def main(argv=None):
     print("=" * 72)
 
     plans = [
-        (True, 0, "开启后加载监听"),
-        (False, 0, "关闭后加载监听(负对照)"),
-        (True, 1500, "开启监听, 之后把那个 DLL 卸载掉"),
+        dict(watch=True, free_after=0, via="direct", gpa=True,
+             label="开启后加载监听(靶子直接导入 ntdll)"),
+        dict(watch=False, free_after=0, via="direct", gpa=True,
+             label="关闭后加载监听(负对照)"),
+        dict(watch=True, free_after=1500, via="direct", gpa=True,
+             label="开启监听, 之后把那个 DLL 卸载掉"),
+        dict(watch=True, free_after=0, via="gpa", gpa=True,
+             label="后加载 DLL 用 GetProcAddress 取 ntdll 导出(拦截开启)"),
+        dict(watch=True, free_after=0, via="gpa", gpa=False,
+             label="同上, 但关闭 GetProcAddress 拦截(负对照)"),
     ]
     scenarios = []
-    for watch, free_after, label in plans:
+    for plan in plans:
         print("")
-        print("---- 场景: %s ----" % label)
-        run = run_scenario(bin_dir, outdir, watch, args.bytes, free_after)
+        print("---- 场景: %s ----" % plan["label"])
+        run = run_scenario(bin_dir, outdir, plan["watch"], args.bytes,
+                           plan["free_after"], plan["via"], plan["gpa"])
+        run["label"] = plan["label"]
         if run["error"]:
             print("  场景失败: %s" % run["error"])
             scenarios.append(dict(run, analysis=None))
@@ -284,6 +300,20 @@ def main(argv=None):
             if ustat.get("records", 0) < 1:
                 problems.append("卸载场景里分配记录丢了")
 
+    # GetProcAddress 路径: 正向要抓到, 负对照要抓不到
+    gpa_on = next((s for s in scenarios
+                   if s.get("via") == "gpa" and s.get("hookGpa")), None)
+    gpa_off = next((s for s in scenarios
+                    if s.get("via") == "gpa" and not s.get("hookGpa")), None)
+    if gpa_on is None or gpa_on.get("error"):
+        problems.append("GetProcAddress 路径的场景(拦截开启)没有跑成功")
+    elif not gpa_on.get("analysis") or gpa_on["analysis"]["hitCount"] <= 0:
+        problems.append("GetProcAddress 路径没抓到 —— GetProcAddress 拦截没生效")
+    if gpa_off is None or gpa_off.get("error"):
+        problems.append("GetProcAddress 路径的场景(拦截关闭)没有跑成功")
+    elif gpa_off.get("analysis") and gpa_off["analysis"]["hitCount"] > 0:
+        problems.append("关闭 GetProcAddress 拦截后仍然抓到了 —— 负对照失效, 判据无效")
+
     verdict = "PASS" if not problems else "FAIL"
     summary = {
         "schema": "late-load-regression/1",
@@ -301,12 +331,14 @@ def main(argv=None):
     md.append("")
     md.append("判定: **%s**" % verdict)
     md.append("")
-    md.append("| 场景 | MEMTRACK_WATCH_DLLS | 加载通知 | 事后补改模块 | 记录条数 | late_load.dll 分配帧 |")
-    md.append("|---|---|---|---|---|---|")
+    md.append("| 场景 | 靶子路径 | GetProcAddress 拦截 | 加载通知 | 事后补改模块 | 记录条数 | late_load.dll 分配帧 |")
+    md.append("|---|---|---|---|---|---|---|")
     for s in scenarios:
         st = s.get("analysis") or {}
-        md.append("| %s | %s | %s | %s | %s | %s |" % (
-            s["tag"], "1" if s["watchDlls"] else "0",
+        md.append("| %s | %s | %s | %s | %s | %s | %s |" % (
+            s.get("label", s["tag"]),
+            "GetProcAddress" if s.get("via") == "gpa" else "直接导入 ntdll",
+            "开" if s.get("hookGpa") else "关",
             st.get("dllLoadNotifications", "-"), st.get("lateModulesPatched", "-"),
             st.get("records", "-"), st.get("hitCount", "-")))
     md.append("")
@@ -320,7 +352,7 @@ def main(argv=None):
         for p in problems:
             md.append("- %s" % p)
     else:
-        md.append("开启监听时捕获到后加载 DLL 的分配, 关闭监听时捕获不到 —— 特性生效且判据有效。")
+        md.append("后加载模块与 GetProcAddress 两条路径都抓到了, 对应的负对照都抓不到 —— 特性生效且判据有效。")
     md.append("")
     md_path = os.path.join(outdir, "regression.md")
     with open(md_path, "w", encoding="utf-8") as fp:
@@ -331,7 +363,7 @@ def main(argv=None):
         for p in problems:
             print("[FAIL] %s" % p)
     else:
-        print("[PASS] 开启监听时捕获到后加载 DLL 的分配, 关闭监听时捕获不到")
+        print("[PASS] 后加载模块与 GetProcAddress 两条路径都抓到了, 对应的负对照都抓不到")
     print("报告: %s" % md_path)
     print("      %s" % summary_path)
     print("=" * 72)
