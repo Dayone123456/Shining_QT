@@ -22,7 +22,7 @@ bool save(const QString &path, const QByteArray &data)
 }
 
 int runStrategyWorkers(QStringList arguments, const QString &jsonPath, const QString &markdownPath,
-                       bool controlOnly)
+                       bool controlOnly, scenario::PageKind kind, int timeoutMs)
 {
     QTemporaryDir temp;
     if (!temp.isValid())
@@ -38,27 +38,39 @@ int runStrategyWorkers(QStringList arguments, const QString &jsonPath, const QSt
         const QString md = temp.filePath(tag + ".md");
         // QCommandLineParser takes the last value of repeated options.
         QStringList args = arguments;
-        args << "--strategy" << key << "--json" << json << "--markdown" << md;
+        args << "--strategy" << key << "--json" << json;
+        if (!markdownPath.isEmpty())
+            args << "--markdown" << md;
         if (control && !controlOnly)
             args << "--control";
         QProcess worker;
         worker.setProcessChannelMode(QProcess::ForwardedChannels);
         worker.start(QCoreApplication::applicationFilePath(), args);
-        if (!worker.waitForStarted() || !worker.waitForFinished(-1)
-            || worker.exitStatus() != QProcess::NormalExit)
+        if (!worker.waitForStarted())
+            return false;
+        if (!worker.waitForFinished(timeoutMs)) {
+            QTextStream(stderr) << tag << " 测量超时 (" << timeoutMs << " ms)" << Qt::endl;
+            worker.kill();
+            worker.waitForFinished(5000);
+            return false;
+        }
+        if (worker.exitStatus() != QProcess::NormalExit)
             return false;
         status = qMax(status, worker.exitCode());
         QFile raw(json), rendered(md);
-        if (!raw.open(QIODevice::ReadOnly) || !rendered.open(QIODevice::ReadOnly))
+        if (!raw.open(QIODevice::ReadOnly) || (!markdownPath.isEmpty() && !rendered.open(QIODevice::ReadOnly)))
             return false;
         const auto doc = QJsonDocument::fromJson(raw.readAll());
         if (!doc.isObject())
             return false;
         auto report = doc.object();
-        auto section = rendered.readAll();
-        section.replace("# QML 页面内存占用测试结果", "## " + tag.toUtf8());
-        section.replace("\n## ", "\n### ");
-        markdown += section + "\n";
+        if (rendered.isOpen()) {
+            auto section = rendered.readAll();
+            section.replace("\n### ", "\n#### ");
+            section.replace("\n## ", "\n### ");
+            section.replace("# QML 页面内存占用测试结果", "## " + tag.toUtf8());
+            markdown += section + "\n";
+        }
         for (const auto &warning : report["warnings"].toArray())
             warnings.append(tag + ": " + warning.toString());
         if (control) {
@@ -83,6 +95,15 @@ int runStrategyWorkers(QStringList arguments, const QString &jsonPath, const QSt
     };
     if (!controlOnly) {
         for (auto strategy : scenario::allStrategies()) {
+            const QString reason = scenario::inapplicableReason(kind, strategy);
+            if (!reason.isEmpty()) {
+                strategies.append(QJsonObject{{"key", scenario::strategyKey(strategy)},
+                                              {"name", scenario::strategyName(strategy)},
+                                              {"supported", false}, {"note", reason}});
+                markdown += "## " + scenario::strategyKey(strategy).toUtf8() + "\n\n"
+                          + reason.toUtf8() + "\n\n";
+                continue;
+            }
             if (!run(strategy, false))
                 return 2;
         }

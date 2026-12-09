@@ -339,10 +339,22 @@ private:
 // ---------------------------------------------------------------------------
 // 主流程
 // ---------------------------------------------------------------------------
+QString inapplicableReason(PageKind kind, ReleaseStrategy strategy)
+{
+    if (kind == PageKind::View && (strategy == ReleaseStrategy::DeferredWithGc
+                                   || strategy == ReleaseStrategy::DeferredWithGcAndTrim))
+        return QStringLiteral("此模型没有常驻引擎");
+    if (kind == PageKind::Component && (strategy == ReleaseStrategy::ReleaseResourcesThenDelete
+                                        || strategy == ReleaseStrategy::ReleaseResourcesDeferred))
+        return QStringLiteral("此模型没有窗口资源");
+    return {};
+}
+
 RunReport run(const Options &opts)
 {
     RunReport rep;
     rep.kind = opts.kind;
+    rep.headless = opts.headless;
     rep.control = opts.control;
     rep.trimBaseline = opts.trimBaseline;
     rep.warmupCycles = opts.warmupCycles;
@@ -394,12 +406,9 @@ RunReport run(const Options &opts)
         r.name = strategyName(s);
         r.description = strategyDescription(s);
 
-        const bool gc = s == ReleaseStrategy::DeferredWithGc || s == ReleaseStrategy::DeferredWithGcAndTrim;
-        const bool releaseResources = s == ReleaseStrategy::ReleaseResourcesThenDelete
-                                   || s == ReleaseStrategy::ReleaseResourcesDeferred;
-        if ((gc && !residentEngine) || (releaseResources && opts.kind == PageKind::Component)) {
+        r.note = inapplicableReason(opts.kind, s);
+        if (!r.note.isEmpty()) {
             r.supported = false;
-            r.note = gc ? QStringLiteral("此模型没有常驻引擎") : QStringLiteral("此模型没有窗口资源");
             rep.strategies.append(r);
             return;
         }
@@ -416,6 +425,7 @@ RunReport run(const Options &opts)
         } else if (!h.create(&r.afterCtor, &r.afterCreate, &err, opts.regions)) {
             r.supported = false;
             r.note = err;
+            rep.measurementFailed = true;
             rep.qmlWarnings << QStringLiteral("[%1] %2").arg(r.key, err);
             rep.strategies.append(r);
             return;
@@ -427,6 +437,7 @@ RunReport run(const Options &opts)
         if (!rendered) {
             r.supported = false;
             r.note = QStringLiteral("首帧渲染超时, 该组合无法测量场景图开销");
+            rep.measurementFailed = true;
             rep.qmlWarnings << QStringLiteral("[%1] %2").arg(r.key, r.note);
             rep.strategies.append(r);
             h.release(ReleaseStrategy::DeleteImmediate);
@@ -475,10 +486,12 @@ RunReport run(const Options &opts)
                 PageHarness h(opts.kind, opts.pageUrl, residentEngine, opts.headless);
                 QString err;
                 if (!opts.control && !h.create(nullptr, nullptr, &err)) {
+                    rep.measurementFailed = true;
                     rep.qmlWarnings << QStringLiteral("循环测试失败: %1").arg(err);
                     break;
                 }
                 if (opts.kind != PageKind::Component && !opts.control && !h.render()) {
+                    rep.measurementFailed = true;
                     rep.qmlWarnings << QStringLiteral("循环测试: 首帧渲染超时");
                     break;
                 }

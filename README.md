@@ -80,7 +80,8 @@ powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1
 | `--trim-baseline` | 每轮创建前裁剪工作集，用于测量重新驻留成本 |
 | `--control` | 单独运行预热后的空操作对照 |
 | `--regions` | 比对释放前后的地址区域；默认只累计区域统计 |
-| `--gpu-memory` | 查询 DXGI 硬件适配器节点 0 的 local/non-local 进程使用量，缺失时记为 null |
+| `--gpu-memory` | 分段汇总各硬件适配器节点 0 的成功读数；JSON 保存每段成功数和可查询适配器数，整段缺失时为 null |
+| `--worker-timeout-sec` | 每个独立测量进程的超时秒数，默认 300；长时间循环可调大 |
 | `--cycles` | 循环测试轮数 (默认 3) |
 | `--settle-ms` | 每阶段静默时间 (默认 200) |
 | `--json / --markdown` | 结果输出路径 |

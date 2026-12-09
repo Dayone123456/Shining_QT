@@ -31,6 +31,9 @@ struct Snapshot
     quint64 workingSetTrimmed = 0;     // EmptyWorkingSet 成功后的瞬时驻留
     quint64 peakWorkingSet = 0;
     quint64 peakPrivateUsage = 0;
+    int gpuAdapterCount = 0;
+    int gpuLocalAdapters = 0;
+    int gpuNonLocalAdapters = 0;
     qint64 gpuLocal = -1;
     qint64 gpuNonLocal = -1;
 

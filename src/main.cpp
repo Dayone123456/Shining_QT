@@ -107,8 +107,10 @@ int main(int argc, char *argv[])
     QCommandLineOption strategy("strategy", "单独测量指定释放策略", "key");
     QCommandLineOption control("control", "预热后执行空操作采样对照");
     QCommandLineOption trimBaseline("trim-baseline", "测量强制裁剪后的页面恢复成本");
-    QCommandLineOption gpu("gpu-memory", "采集 DXGI 硬件适配器节点 0 的进程显存用量");
+    QCommandLineOption gpu("gpu-memory", "对可查询的 DXGI 硬件适配器汇总节点 0 的 local/non-local 进程用量，各段独立统计并报告成功数");
     QCommandLineOption regions("regions", "采集释放前后的地址区间明细用于比对");
+    QCommandLineOption workerTimeout("worker-timeout-sec", "每个测量子进程的超时秒数", "seconds", "300");
+    parser.addOption(workerTimeout);
     parser.addOption(regions);
     parser.addOption(gpu);
     parser.addOption(strategy);
@@ -143,12 +145,28 @@ int main(int argc, char *argv[])
     qputenv("QT_LOGGING_RULES",
             "qt.scenegraph.general=true;qt.rhi.*=true;qt.quick.window*=true");
 
+    scenario::PageKind pageKind;
+    const QString kind = parser.value(optKind);
+    if (kind == QStringLiteral("engine"))
+        pageKind = scenario::PageKind::Engine;
+    else if (kind == QStringLiteral("component"))
+        pageKind = scenario::PageKind::Component;
+    else
+        pageKind = scenario::PageKind::View;
+
+    if (!parser.isSet(strategy)) {
+        QCoreApplication coordinator(argc, argv);
+        bool ok = false;
+        const int timeout = parser.value(workerTimeout).toInt(&ok);
+        if (!ok || timeout < 1 || timeout > 2147483) {
+            QTextStream(stderr) << "worker-timeout-sec 超出范围" << Qt::endl;
+            return 2;
+        }
+        return runStrategyWorkers(cliArgs.mid(1), parser.value(optJson), parser.value(optMarkdown),
+                                  parser.isSet(control), pageKind, timeout * 1000);
+    }
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("qml_memory_test"));
-
-    if (!parser.isSet(strategy))
-        return runStrategyWorkers(cliArgs.mid(1), parser.value(optJson), parser.value(optMarkdown),
-                                  parser.isSet(control));
 
     if (parser.isSet(gpu))
         mem::Probe::enableGpuSampling();
@@ -172,14 +190,7 @@ int main(int argc, char *argv[])
         QTextStream(stderr) << "未知释放策略: " << parser.value(strategy) << Qt::endl;
         return 2;
     }
-    const QString kind = parser.value(optKind);
-    if (kind == QStringLiteral("engine"))
-        opts.kind = scenario::PageKind::Engine;
-    else if (kind == QStringLiteral("component"))
-        opts.kind = scenario::PageKind::Component;
-    else
-        opts.kind = scenario::PageKind::View;
-
+    opts.kind = pageKind;
     const QString qmlArg = parser.value(optQml);
     if (!qmlArg.isEmpty()) {
         QFileInfo fi(qmlArg);
@@ -256,5 +267,5 @@ int main(int argc, char *argv[])
     if (!mdPath.isEmpty())
         out << "Markdown: " << QFileInfo(mdPath).absoluteFilePath() << Qt::endl;
 
-    return rep.qmlWarnings.isEmpty() ? 0 : 1;
+    return rep.measurementFailed ? 1 : 0;
 }

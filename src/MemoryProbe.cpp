@@ -27,21 +27,20 @@ std::vector<ComPtr<IDXGIAdapter3>> gpuAdapters;
 
 void sampleGpu(Snapshot &s)
 {
-    if (gpuAdapters.empty())
-        return;
-    quint64 local = 0;
-    quint64 nonLocal = 0;
-    for (const auto &adapter : gpuAdapters) {
-        DXGI_QUERY_VIDEO_MEMORY_INFO info{};
-        if (FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
-            return;
-        local += info.CurrentUsage;
-        if (FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &info)))
-            return;
-        nonLocal += info.CurrentUsage;
-    }
-    s.gpuLocal = qint64(local);
-    s.gpuNonLocal = qint64(nonLocal);
+    s.gpuAdapterCount = int(gpuAdapters.size());
+    auto sumSegment = [](DXGI_MEMORY_SEGMENT_GROUP group, int &sampled) {
+        qint64 total = 0;
+        for (const auto &adapter : gpuAdapters) {
+            DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+            if (SUCCEEDED(adapter->QueryVideoMemoryInfo(0, group, &info))) {
+                total += qint64(info.CurrentUsage);
+                ++sampled;
+            }
+        }
+        return sampled ? total : qint64(-1);
+    };
+    s.gpuLocal = sumSegment(DXGI_MEMORY_SEGMENT_GROUP_LOCAL, s.gpuLocalAdapters);
+    s.gpuNonLocal = sumSegment(DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, s.gpuNonLocalAdapters);
 }
 
 quint64 currentThreadCount()

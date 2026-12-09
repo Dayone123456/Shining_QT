@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07 22:17:00",
+  "generatedAt": "2026-12-09 15:16:58",
   "seeds": 32,
   "minBytes": 16384,
   "script": "home,list,gallery,heavy,home,list,gallery,heavy",
@@ -891,6 +891,7 @@
       "blindCheckProblems": []
     }
   ],
+  "gradingErrors": [],
   "passRate": 1.0,
   "confusionMatrix": {
     "image": {

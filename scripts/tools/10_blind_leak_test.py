@@ -98,7 +98,7 @@ def main():
     if args.seeds < 1:
         ap.error("--seeds 必须为正数")
 
-    if not os.path.exists(EXE):
+    if not args.reuse and not os.path.exists(EXE):
         print("找不到 harness: %s (先跑 scripts/build.ps1)" % EXE, file=sys.stderr)
         return 2
 
@@ -139,17 +139,15 @@ def main():
         summary = os.path.join(tool_dir, "summary.json")
         score = os.path.join(work, "score.json")
 
-        if not (args.reuse and os.path.exists(gt) and os.path.exists(trace)):
+        cached = (args.reuse and all(os.path.isfile(p) for p in (gt, harness_json))
+                  and (os.path.isfile(summary) or os.path.isfile(trace)))
+        if not cached:
             print("[seed %d] 跑 harness ..." % seed)
             harness_json, trace = harness_run(
                 tool_dir,
                 ["--leak-random", str(seed), "--ground-truth-out", gt,
                  "--alloc-min-bytes", str(args.min_bytes)])
-        else:
-            if not os.path.exists(harness_json):
-                harness_json = os.path.join(tool_dir, "harness.json")
-
-        if not (args.reuse and os.path.exists(summary)):
+        if not cached or not os.path.isfile(summary):
             analyze(trace, summary, os.path.join(tool_dir, "summary.md"))
 
         with open(gt, encoding="utf-8") as fp:

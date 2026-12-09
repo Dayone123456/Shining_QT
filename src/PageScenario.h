@@ -80,6 +80,8 @@ struct RunReport
     QString pageSource;
     PageKind kind = PageKind::View;
     QStringList qmlWarnings;
+    bool measurementFailed = false;
+    bool headless = true;
     QStringList notes;
     QVector<StrategyResult> strategies;
     QVector<CycleResult> cycles;
@@ -112,6 +114,7 @@ struct Options
     bool regions = false;
 };
 
+QString inapplicableReason(PageKind kind, ReleaseStrategy strategy);
 RunReport run(const Options &opts);
 
 } // namespace scenario

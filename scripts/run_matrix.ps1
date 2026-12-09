@@ -42,6 +42,7 @@ $combos = @(
 )
 
 $failedConfigs = @()
+$completedFiles = @()
 foreach ($c in $combos) {
     $tag = "{0}_{1}_{2}_{3}" -f $c.kind, $c.platform, $c.rhi, $c.loop
     $json = Join-Path $outPath "$tag.json"
@@ -69,11 +70,9 @@ foreach ($c in $combos) {
     if ($LASTEXITCODE -ne 0) {
         $failedConfigs += $tag
         Write-Warning "$tag 退出码 $LASTEXITCODE, 详见 $log"
+    } else {
+        $completedFiles += $json
     }
-}
-
-if ($failedConfigs.Count) {
-    throw ("以下配置失败，详见对应日志：" + ($failedConfigs -join ", "))
 }
 
 Write-Host "结果已输出到 $outPath" -ForegroundColor Green
@@ -81,7 +80,11 @@ Write-Host "结果已输出到 $outPath" -ForegroundColor Green
 $python = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $python) { $python = 'D:\Python3.10.11\python.exe' }
 if (Test-Path $python) {
-    & $python (Join-Path $root 'scripts\build_report.py') --results $outPath --out $ReportPath
+    & $python (Join-Path $root 'scripts\build_report.py') --results $outPath --out $ReportPath --files @completedFiles
     if ($LASTEXITCODE -ne 0) { throw "生成汇总报告失败" }
     Write-Host "报告已生成: $ReportPath" -ForegroundColor Green
+}
+
+if ($failedConfigs.Count) {
+    throw ("以下配置失败，详见对应日志：" + ($failedConfigs -join ", "))
 }

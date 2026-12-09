@@ -24,6 +24,9 @@ QJsonObject snapshotToJson(const mem::Snapshot &s)
     o.insert(QStringLiteral("workingSetTrimmed"), static_cast<double>(s.workingSetTrimmed));
     o["peakPrivateUsage"] = qint64(s.peakPrivateUsage);
     o["trimmed"] = s.trimmed;
+    o["gpuAdapterCount"] = s.gpuAdapterCount;
+    o["gpuLocalAdapters"] = s.gpuLocalAdapters;
+    o["gpuNonLocalAdapters"] = s.gpuNonLocalAdapters;
     o["gpuLocalBytes"] = s.gpuLocal < 0 ? QJsonValue() : QJsonValue(s.gpuLocal);
     o["gpuNonLocalBytes"] = s.gpuNonLocal < 0 ? QJsonValue() : QJsonValue(s.gpuNonLocal);
     o.insert(QStringLiteral("peakWorkingSet"), static_cast<double>(s.peakWorkingSet));
@@ -85,6 +88,8 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
     meta["measureCycles"] = rep.measureCycles;
     meta["settleMs"] = rep.settleMs;
     meta["pid"] = QCoreApplication::applicationPid();
+    meta["renderPath"] = rep.kind == scenario::PageKind::Component ? "none" : (rep.headless ? "offscreen" : "window");
+    meta["measurementFailed"] = rep.measurementFailed;
     root.insert(QStringLiteral("meta"), meta);
     root.insert(QStringLiteral("processStart"), snapshotToJson(rep.processStart));
     root.insert(QStringLiteral("processEnd"), snapshotToJson(rep.processEnd));
@@ -195,7 +200,7 @@ QString buildMarkdown(const scenario::RunReport &rep)
     }
 
     s << "阶段差值表示进程净变化。JSON 中 peakWorkingSet 与 peakPrivateUsage 是进程生命周期高水位。"
-      << "显存字段为可选的 DXGI 硬件适配器节点 0 分段用量，未采集时为 null。" << Qt::endl << Qt::endl;
+      << "显存字段为各硬件适配器节点 0 的分段成功读数之和。可查看成功数与适配器总数；该段全部缺失时为 null。" << Qt::endl << Qt::endl;
     s << "## 1. 创建一个 QML 页面的内存成本" << Qt::endl << Qt::endl;
     s << "采样点: " << bt << "基线" << bt << " = 页面创建前; " << bt << "容器构造" << bt
       << " = 窗口/引擎对象构造完; " << bt << "QML 实例化" << bt
@@ -228,8 +233,8 @@ QString buildMarkdown(const scenario::RunReport &rep)
     s << Qt::endl;
 
     s << "## 2. 释放手段对比矩阵" << Qt::endl << Qt::endl;
-    s << bt << "归还" << bt << " = 释放后回到基线的量 (>0 表示还给系统); " << bt << "残留" << bt
-      << " = 释放完仍占用的量。" << Qt::endl << Qt::endl;
+    s << bt << "归还" << bt << " = 创建完成读数减去释放后读数；" << bt << "残留" << bt
+      << " = 释放后读数减去基线。" << Qt::endl << Qt::endl;
     s << "| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 进程末次裁剪工作集变化 | 线程变化 |"
       << Qt::endl;
     s << "| --- | --- | --- | --- | --- | --- | --- | --- | --- |" << Qt::endl;

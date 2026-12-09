@@ -1,6 +1,6 @@
 # 盲测报告: 工具链能否在不知道答案的前提下定位未知泄漏
 
-- 生成时间: 2026-12-07 22:17:00
+- 生成时间: 2026-12-09 15:16:58
 - 轮次: 32 (种子 0..31), 页面脚本: `home,list,gallery,heavy,home,list,gallery,heavy`
 - memtrack 记录阈值: 16384 字节
 - 工具链: memtrack (进程内分配归因) + analyze_alloc_trace.py (站点聚合)
@@ -64,6 +64,7 @@
 | 29 | component | `{"literalCount": 78069}` | Y | Y | Y | Y | **PASS** | `amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data` |
 | 30 | component | `{"literalCount": 108041}` | Y | Y | Y | Y | **PASS** | `amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data` |
 | 31 | window | `{"itemsPerView": 364, "viewsPerRound": 1}` | Y | Y | Y | Y | **PASS** | `amdxx64!boost::archive::detail::iserializer<sc_xml_iarchive,_SC_SI_PS_ATTR_CH_ENTRY>::load_object_data` |
+
 
 **通过率: 32 / 32 = 100.0%**
 
