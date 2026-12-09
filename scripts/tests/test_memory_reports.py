@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,38 @@ class MemoryReportTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.work = Path(tmp.name)
+
+    def test_report_uses_each_inputs_sampling_method(self):
+        script = ROOT / "scripts/build_report.py"
+        old = ROOT / "results/view_offscreen_software_basic.json"
+        out = self.work / "report.md"
+        args = [sys.executable, str(script), "--results", str(self.work), "--out", str(out), "--files"]
+        subprocess.run([*args, str(old)], check=True, capture_output=True)
+        report = out.read_text(encoding="utf8")
+        self.assertIn("历史测量口径", report)
+        self.assertIn("本策略释放后", report)
+        self.assertNotIn("进程末次自然采样后的诊断裁剪", report)
+        modern = json.loads(old.read_text(encoding="utf8"))
+        modern["meta"]["baseline"] = "natural"
+        new = self.work / "new.json"
+        new.write_text(json.dumps(modern), encoding="utf8")
+        subprocess.run([*args, str(old), str(new)], check=True, capture_output=True)
+        mixed = out.read_text(encoding="utf8")
+        self.assertIn("本策略释放后", mixed)
+        self.assertIn("进程末次自然采样后的诊断裁剪", mixed)
+        subprocess.run([*args, str(new)], check=True, capture_output=True)
+        self.assertNotIn("历史测量口径", out.read_text(encoding="utf8"))
+
+    def test_empty_batch_preserves_previous_report(self):
+        out = self.work / "report.md"
+        previous = b"previous report\r\n"
+        out.write_bytes(previous)
+        for selection in ([], ["--files"]):
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/build_report.py"),
+                                     "--results", str(self.work), "--out", str(out), *selection],
+                                    capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(out.read_bytes(), previous)
 
     def test_grading_error_counts_against_requested_seeds(self):
         blind = load_script("10_blind_leak_test")

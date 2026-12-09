@@ -74,7 +74,11 @@ def section_create_cost(runs):
     out = []
     out.append("## 1. 创建一个 QML 页面需要多少内存")
     out.append("")
-    out.append("每个配置展示第一个已测策略的进程增量。当前无窗口模型以实例化完成为终点；历史无窗口样本以实例化后的采样点为终点。")
+    out.append("每个配置展示第一个已测策略的进程增量，基线取自第 0 节对应配置。")
+    if any("baseline" not in r["meta"] for r in runs):
+        out.append("历史样本在强制裁剪工作集后取基线；无窗口模型的创建终点是实例化后的采样点。")
+    if any("baseline" in r["meta"] for r in runs):
+        out.append("新格式按记录的工作集基线取样，无窗口模型以实例化完成为终点。")
     out.append("")
     out.append("| 运行配置 | 虚拟内存 | 提交量 | 工作集 | 其中: QML 对象树 | 其中: 场景图/渲染 |")
     out.append("| --- | --- | --- | --- | --- | --- |")
@@ -180,11 +184,15 @@ def section_release(runs):
     out.append("")
     out.append("- **归还** = 创建完成的读数减去释放后的读数，正数表示该进程指标下降。")
     out.append("- **残留** = 释放后的读数减去创建前基线。")
-    out.append("- **裁剪变化** = 实际执行诊断裁剪时的工作集变化。新格式在进程末次自然采样之后执行。")
     out.append("")
     for run in runs:
         meta = run.get("meta", {})
         out.append("### %s" % run_title(run))
+        out.append("")
+        if "baseline" in meta:
+            out.append("裁剪变化取自进程末次自然采样后的诊断裁剪。")
+        else:
+            out.append("历史口径的裁剪变化为本策略释放后的裁剪工作集减去释放后的原始工作集。")
         out.append("")
         out.append("| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 裁剪变化 |")
         out.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
@@ -309,13 +317,17 @@ def section_conclusion(runs):
 def build(results_dir, files=None):
     runs = load_runs(results_dir, files)
     if not runs:
-        return "# QML 页面内存占用测试报告" + NL + NL + "本批次没有可用测量。" + NL
+        raise ValueError("本批次没有可用测量，已保留原报告")
 
-    out = ["# QML 页面内存占用测试报告", "", "## 0. 测试方法", "",
+    out = ["# QML 页面内存占用测试报告", ""]
+    if any("baseline" not in r["meta"] for r in runs):
+        out.extend(["> 历史测量口径：表中标为“历史裁剪基线”的配置使用同进程顺序策略和强制裁剪基线。"
+                    "无窗口场景的首帧差值、未实际执行的策略以及进程末残留均不宜用作页面归因。", ""])
+    out.extend(["## 0. 测试方法", "",
            "工作集为进程当前驻留页总量，私有提交量取自 PrivateUsage。"
            "虚拟地址占用包含 MEM_RESERVE 与 MEM_COMMIT。阶段差值覆盖整个测量进程。", "",
            "| 配置 | 工作集基线 | 预热轮数 | 每策略循环数 | 静默时间（ms） |",
-           "| --- | --- | ---: | ---: | ---: |"]
+           "| --- | --- | ---: | ---: | ---: |"])
     for run in runs:
         m = run["meta"]
         out.append("| %s | %s | %s | %s | %s |" % (
@@ -353,7 +365,10 @@ def main():
     parser.add_argument("--files", nargs="*", help="只汇总本批实际完成的 JSON")
     args = parser.parse_args()
 
-    text = build(args.results, args.files)
+    try:
+        text = build(args.results, args.files)
+    except ValueError as exc:
+        parser.exit(1, "%s\n" % exc)
     out_dir = os.path.dirname(os.path.abspath(args.out))
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)

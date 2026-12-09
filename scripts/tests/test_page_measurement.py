@@ -33,11 +33,15 @@ class PageMeasurementTests(unittest.TestCase):
             self.assertEqual(len(run["cycles"]), 12)
             for row in run["strategies"]:
                 self.assertEqual(row["supported"], not row["key"].startswith("release_resources"))
+                self.assertIsInstance(row["snapshots"], dict)
+                self.assertIsInstance(row["deltas"], dict)
                 if row["supported"]:
                     self.assertIsNone(row["deltas"]["sgCost"])
                     self.assertEqual(row["deltas"]["createCost"]["privateUsage"],
                                      row["snapshots"]["afterCreate"]["privateUsage"]
                                      - row["snapshots"]["base"]["privateUsage"])
+                else:
+                    self.assertEqual((row["snapshots"], row["deltas"]), ({}, {}))
             subprocess.run([sys.executable, str(ROOT / "scripts/build_report.py"), "--results", tmp,
                             "--out", str(work / "summary.md")], check=True, capture_output=True)
             summary = (work / "summary.md").read_text(encoding="utf8")

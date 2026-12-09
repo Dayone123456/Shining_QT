@@ -99,7 +99,10 @@ int runStrategyWorkers(QStringList arguments, const QString &jsonPath, const QSt
             if (!reason.isEmpty()) {
                 strategies.append(QJsonObject{{"key", scenario::strategyKey(strategy)},
                                               {"name", scenario::strategyName(strategy)},
-                                              {"supported", false}, {"note", reason}});
+                                              {"description", scenario::strategyDescription(strategy)},
+                                              {"supported", false}, {"note", reason},
+                                              {"deltas", QJsonObject{}}, {"snapshots", QJsonObject{}},
+                                              {"vanishedRegions", QJsonValue::Null}});
                 markdown += "## " + scenario::strategyKey(strategy).toUtf8() + "\n\n"
                           + reason.toUtf8() + "\n\n";
                 continue;

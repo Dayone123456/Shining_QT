@@ -2,6 +2,8 @@
 #
 # 用法:
 #   powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1
+# 交换链对照：先跑离屏矩阵到 <OutDir>，再以相同参数加 -ShowWindow 跑到
+# <OutDir>\swapchain 并另设 -ReportPath，最后用 build_report.py --results <OutDir> 汇总两批。
 #
 # 需要先完成 CMake 配置 + 编译 (见 README)。
 param(
@@ -76,6 +78,10 @@ foreach ($c in $combos) {
 }
 
 Write-Host "结果已输出到 $outPath" -ForegroundColor Green
+
+if ($completedFiles.Count -eq 0) {
+    throw ("没有成功配置，已保留原报告。失败配置：" + ($failedConfigs -join ", "))
+}
 
 $python = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $python) { $python = 'D:\Python3.10.11\python.exe' }

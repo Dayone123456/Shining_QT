@@ -64,6 +64,14 @@ powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1
 
 每种释放策略在独立进程中预热并重复测量，默认使用自然工作集基线。另一个进程在相同预热后执行空操作，用于估计采样与进程漂移。比较循环趋势时，可查看每轮释放后的绝对私有提交量。内存差值覆盖进程，页面的分配归属需结合调用栈判断。
 
+要生成第 2 节的交换链对照，在仓库根目录运行以下三条命令。第二次采集会显示窗口，输出到第一次采集目录的 `swapchain` 子目录。两批应使用相同的工作集基线、预热轮数、循环轮数和静默时间；缺少匹配配置时，该行显示“无对照数据”。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1 -OutDir build\measurement -ReportPath build\measurement\summary.md
+powershell -ExecutionPolicy Bypass -File scripts\run_matrix.ps1 -ShowWindow -OutDir build\measurement\swapchain -ReportPath build\measurement\swapchain\summary.md
+python scripts/build_report.py --results build/measurement --out build/measurement/summary.md
+```
+
 汇总 JSON 的 `processes` 保存各策略的进程起止值，`control` 保存对照；顶层进程起止值对应 `meta.processScope` 指定的策略。离屏截图存活时另取 `readback` 快照。峰值字段记录进程生命周期高水位，末次诊断裁剪在自然结束快照之后执行。
 
 常用参数:

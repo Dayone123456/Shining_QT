@@ -1,1 +1,2 @@
 /docs/qml-memory-report.md -text whitespace=trailing-space,cr-at-eol
+/results/**/*.md text eol=lf
