@@ -1,6 +1,7 @@
 #include "ReportWriter.h"
 
 #include <QDateTime>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -21,6 +22,10 @@ QJsonObject snapshotToJson(const mem::Snapshot &s)
     o.insert(QStringLiteral("time"), s.time.toString(Qt::ISODate));
     o.insert(QStringLiteral("workingSet"), static_cast<double>(s.workingSet));
     o.insert(QStringLiteral("workingSetTrimmed"), static_cast<double>(s.workingSetTrimmed));
+    o["peakPrivateUsage"] = qint64(s.peakPrivateUsage);
+    o["trimmed"] = s.trimmed;
+    o["gpuLocalBytes"] = s.gpuLocal < 0 ? QJsonValue() : QJsonValue(s.gpuLocal);
+    o["gpuNonLocalBytes"] = s.gpuNonLocal < 0 ? QJsonValue() : QJsonValue(s.gpuNonLocal);
     o.insert(QStringLiteral("peakWorkingSet"), static_cast<double>(s.peakWorkingSet));
     o.insert(QStringLiteral("privateUsage"), static_cast<double>(s.privateUsage));
     o.insert(QStringLiteral("pagefileUsage"), static_cast<double>(s.pagefileUsage));
@@ -74,6 +79,12 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
     meta.insert(QStringLiteral("pageKind"), scenario::pageKindKey(rep.kind));
     meta.insert(QStringLiteral("pageKindName"), scenario::pageKindName(rep.kind));
     meta.insert(QStringLiteral("durationMs"), static_cast<double>(rep.durationMs));
+    meta["baseline"] = rep.trimBaseline ? "trimmed" : "natural";
+    meta["control"] = rep.control;
+    meta["warmupCycles"] = rep.warmupCycles;
+    meta["measureCycles"] = rep.measureCycles;
+    meta["settleMs"] = rep.settleMs;
+    meta["pid"] = QCoreApplication::applicationPid();
     root.insert(QStringLiteral("meta"), meta);
     root.insert(QStringLiteral("processStart"), snapshotToJson(rep.processStart));
     root.insert(QStringLiteral("processEnd"), snapshotToJson(rep.processEnd));
@@ -91,6 +102,7 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
         o.insert(QStringLiteral("note"), s.note);
         o.insert(QStringLiteral("snapshots"), QJsonObject{
             { QStringLiteral("base"), snapshotToJson(s.base) },
+            { QStringLiteral("readback"), s.readback.label.isEmpty() ? QJsonValue() : QJsonValue(snapshotToJson(s.readback)) },
             { QStringLiteral("afterCtor"), snapshotToJson(s.afterCtor) },
             { QStringLiteral("afterCreate"), snapshotToJson(s.afterCreate) },
             { QStringLiteral("afterRender"), snapshotToJson(s.afterRender) },
@@ -106,7 +118,20 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
             { QStringLiteral("residual"), deltaToJson(s.residual) },
             { QStringLiteral("reclaimable"), deltaToJson(s.reclaimable) }
         });
-        o.insert(QStringLiteral("vanishedRegions"), s.vanishedRegions);
+        if (!s.afterReleaseTrimmed.trimmed) {
+            auto deltas = o["deltas"].toObject();
+            deltas["reclaimable"] = QJsonValue::Null;
+            o["deltas"] = deltas;
+        }
+        if (rep.kind == scenario::PageKind::Component) {
+            auto deltas = o["deltas"].toObject();
+            deltas["sgCost"] = QJsonValue::Null;
+            o["deltas"] = deltas;
+            auto snapshots = o["snapshots"].toObject();
+            snapshots["afterRender"] = QJsonValue::Null;
+            o["snapshots"] = snapshots;
+        }
+        o["vanishedRegions"] = s.vanishedRegions < 0 ? QJsonValue() : QJsonValue(s.vanishedRegions);
         strategies.append(o);
     }
     root.insert(QStringLiteral("strategies"), strategies);
@@ -117,7 +142,12 @@ bool writeJson(const QString &path, const scenario::RunReport &rep)
         o.insert(QStringLiteral("index"), c.index);
         o.insert(QStringLiteral("strategy"), c.strategyKey);
         o.insert(QStringLiteral("base"), snapshotToJson(c.base));
-        o.insert(QStringLiteral("afterRender"), snapshotToJson(c.afterRender));
+        if (rep.kind == scenario::PageKind::Component) {
+            o["afterCreate"] = snapshotToJson(c.afterRender);
+            o["afterRender"] = QJsonValue::Null;
+        } else {
+            o["afterRender"] = snapshotToJson(c.afterRender);
+        }
         o.insert(QStringLiteral("afterRelease"), snapshotToJson(c.afterRelease));
         o.insert(QStringLiteral("createCost"), deltaToJson(c.createCost));
         o.insert(QStringLiteral("residual"), deltaToJson(c.residual));
@@ -151,6 +181,8 @@ QString buildMarkdown(const scenario::RunReport &rep)
     s << "| 渲染后端 (QSG_RHI_BACKEND) | " << rep.rhiBackend << " |" << Qt::endl;
     s << "| 渲染循环 (QSG_RENDER_LOOP) | " << rep.renderLoop << " |" << Qt::endl;
     s << "| 页面模型 | " << scenario::pageKindName(rep.kind) << " |" << Qt::endl;
+    s << "| 工作集基线 | " << (rep.trimBaseline ? "强制裁剪" : "自然驻留") << " |" << Qt::endl;
+    s << "| 试验 | " << (rep.control ? "空操作对照" : "页面生命周期") << " |" << Qt::endl;
     s << "| QML 文件 | " << bt << rep.pageSource << bt << " |" << Qt::endl;
     s << "| 本轮耗时 | " << rep.durationMs << " ms |" << Qt::endl;
     s << Qt::endl;
@@ -162,12 +194,14 @@ QString buildMarkdown(const scenario::RunReport &rep)
         s << Qt::endl;
     }
 
+    s << "阶段差值表示进程净变化。JSON 中 peakWorkingSet 与 peakPrivateUsage 是进程生命周期高水位。"
+      << "显存字段为可选的 DXGI 硬件适配器节点 0 分段用量，未采集时为 null。" << Qt::endl << Qt::endl;
     s << "## 1. 创建一个 QML 页面的内存成本" << Qt::endl << Qt::endl;
     s << "采样点: " << bt << "基线" << bt << " = 页面创建前; " << bt << "容器构造" << bt
       << " = 窗口/引擎对象构造完; " << bt << "QML 实例化" << bt
       << " = QML 解析并生成对象树; " << bt << "首帧渲染" << bt << " = 场景图与渲染资源就绪。"
       << Qt::endl << Qt::endl;
-    s << "| 阶段 | 虚拟内存 | 提交量 | 工作集(裁剪后) |" << Qt::endl;
+    s << "| 阶段 | 虚拟内存 | 提交量 | 工作集 |" << Qt::endl;
     s << "| --- | --- | --- | --- |" << Qt::endl;
 
     for (const scenario::StrategyResult &r : rep.strategies) {
@@ -175,13 +209,16 @@ QString buildMarkdown(const scenario::RunReport &rep)
             continue;
         s << "| 基线 | " << mem::Probe::formatBytes(r.base.virtualTotal) << " | "
           << mem::Probe::formatBytes(r.base.privateUsage) << " | "
-          << mem::Probe::formatBytes(r.base.workingSetTrimmed) << " |" << Qt::endl;
+          << mem::Probe::formatBytes(r.base.workingSet) << " |" << Qt::endl;
         s << "| 容器构造 (" << scenario::pageKindName(rep.kind) << ") | "
           << deltaCell(r.ctorCost.virtualTotal) << " | " << deltaCell(r.ctorCost.privateUsage)
           << " | " << deltaCell(r.ctorCost.workingSet) << " |" << Qt::endl;
         s << "| QML 解析 + 对象树 | " << deltaCell(r.qmlCost.virtualTotal) << " | "
           << deltaCell(r.qmlCost.privateUsage) << " | " << deltaCell(r.qmlCost.workingSet) << " |" << Qt::endl;
-        s << "| 首帧渲染 (场景图) | " << deltaCell(r.sgCost.virtualTotal) << " | "
+        if (rep.kind == scenario::PageKind::Component)
+            s << "| 首帧渲染 (场景图) | 不适用 | 不适用 | 不适用 |" << Qt::endl;
+        else
+            s << "| 首帧渲染 (场景图) | " << deltaCell(r.sgCost.virtualTotal) << " | "
           << deltaCell(r.sgCost.privateUsage) << " | " << deltaCell(r.sgCost.workingSet) << " |" << Qt::endl;
         s << "| **合计 (页面创建成本)** | **" << deltaCell(r.createCost.virtualTotal) << "** | **"
           << deltaCell(r.createCost.privateUsage) << "** | **" << deltaCell(r.createCost.workingSet)
@@ -193,7 +230,7 @@ QString buildMarkdown(const scenario::RunReport &rep)
     s << "## 2. 释放手段对比矩阵" << Qt::endl << Qt::endl;
     s << bt << "归还" << bt << " = 释放后回到基线的量 (>0 表示还给系统); " << bt << "残留" << bt
       << " = 释放完仍占用的量。" << Qt::endl << Qt::endl;
-    s << "| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 还能换出 | 线程变化 |"
+    s << "| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 进程末次裁剪工作集变化 | 线程变化 |"
       << Qt::endl;
     s << "| --- | --- | --- | --- | --- | --- | --- | --- | --- |" << Qt::endl;
     for (const scenario::StrategyResult &r : rep.strategies) {
@@ -204,7 +241,7 @@ QString buildMarkdown(const scenario::RunReport &rep)
         s << "| " << r.name << " | " << deltaCell(r.returned.virtualTotal) << " | "
           << deltaCell(r.returned.privateUsage) << " | " << deltaCell(r.returned.workingSet) << " | "
           << deltaCell(r.residual.virtualTotal) << " | " << deltaCell(r.residual.privateUsage) << " | "
-          << deltaCell(r.residual.workingSet) << " | " << deltaCell(r.reclaimable.workingSet)
+          << deltaCell(r.residual.workingSet) << " | " << (r.afterReleaseTrimmed.trimmed ? deltaCell(r.reclaimable.workingSet) : QStringLiteral("未采集"))
           << " | " << r.residual.threadCount << " |" << Qt::endl;
     }
     s << Qt::endl;
@@ -215,12 +252,12 @@ QString buildMarkdown(const scenario::RunReport &rep)
     s << Qt::endl;
 
     s << "## 3. 反复创建/销毁的累积趋势" << Qt::endl << Qt::endl;
-    s << "| 释放手段 | 轮次 | 创建成本(工作集) | 释放后残留(工作集) | 残留(提交量) |" << Qt::endl;
-    s << "| --- | --- | --- | --- | --- |" << Qt::endl;
+    s << "| 释放手段 | 轮次 | 创建成本(工作集) | 释放后残留(工作集) | 残留(提交量) | 释放后私有提交量 |" << Qt::endl;
+    s << "| --- | --- | --- | --- | --- | --- |" << Qt::endl;
     for (const scenario::CycleResult &c : rep.cycles) {
         s << "| " << c.strategyKey << " | " << c.index << " | "
           << deltaCell(c.createCost.workingSet) << " | " << deltaCell(c.residual.workingSet)
-          << " | " << deltaCell(c.residual.privateUsage) << " |" << Qt::endl;
+          << " | " << deltaCell(c.residual.privateUsage) << " | " << mem::Probe::formatBytes(c.afterRelease.privateUsage) << " |" << Qt::endl;
     }
     s << Qt::endl;
 
@@ -235,10 +272,10 @@ QString buildMarkdown(const scenario::RunReport &rep)
       << mem::Probe::formatBytes(rep.processEnd.privateUsage) << " | "
       << deltaCell(static_cast<qint64>(rep.processEnd.privateUsage)
                   - static_cast<qint64>(rep.processStart.privateUsage)) << " |" << Qt::endl;
-    s << "| 工作集(裁剪后) | " << mem::Probe::formatBytes(rep.processStart.workingSetTrimmed) << " | "
-      << mem::Probe::formatBytes(rep.processEnd.workingSetTrimmed) << " | "
-      << deltaCell(static_cast<qint64>(rep.processEnd.workingSetTrimmed)
-                  - static_cast<qint64>(rep.processStart.workingSetTrimmed)) << " |" << Qt::endl;
+    s << "| 工作集 | " << mem::Probe::formatBytes(rep.processStart.workingSet) << " | "
+      << mem::Probe::formatBytes(rep.processEnd.workingSet) << " | "
+      << deltaCell(static_cast<qint64>(rep.processEnd.workingSet)
+                  - static_cast<qint64>(rep.processStart.workingSet)) << " |" << Qt::endl;
     s << "| 句柄数 | " << rep.processStart.handleCount << " | " << rep.processEnd.handleCount
       << " | " << (static_cast<qint64>(rep.processEnd.handleCount)
                   - static_cast<qint64>(rep.processStart.handleCount)) << " |" << Qt::endl;

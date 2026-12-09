@@ -170,7 +170,9 @@ def analyze(trace_path):
         return None
     with open(trace_path, "r", encoding="utf-8-sig") as fp:
         data = json.load(fp)
-    allocations = data.get("allocations", [])
+    if not isinstance(data, dict) or not isinstance(data.get("allocations"), list):
+        raise ValueError("trace 缺少有效的 allocations 列表")
+    allocations = data["allocations"]
     has_module = any(f.get("module") for a in allocations for f in a.get("stack", []))
     hits = []
     for rec in allocations:
@@ -242,7 +244,13 @@ def main(argv=None):
             print("  场景失败: %s" % run["error"])
             scenarios.append(dict(run, analysis=None))
             continue
-        stat = analyze(run["tracePath"])
+        try:
+            stat = analyze(run["tracePath"])
+        except (OSError, ValueError) as exc:
+            run["error"] = str(exc)
+            print("  trace 读取失败: %s" % exc)
+            scenarios.append(dict(run, analysis=None))
+            continue
         run["analysis"] = stat
         if stat is None:
             print("  没有拿到 trace 文件: %s" % run["tracePath"])
@@ -280,7 +288,9 @@ def main(argv=None):
 
     if off is None or off.get("error"):
         problems.append("关闭监听的场景(负对照)没有跑成功")
-    elif off_stat is not None and off_stat["hitCount"] > 0:
+    elif off_stat is None:
+        problems.append("关闭监听的负对照缺少 trace")
+    elif off_stat["hitCount"] > 0:
         problems.append("负对照里也抓到了 late_load.dll —— 说明这条记录不是本特性带来的, 判据无效")
 
     # 卸载场景: 核心是"还原 IAT 时不要往已释放的页面写", 崩了就是没处理干净
@@ -311,7 +321,9 @@ def main(argv=None):
         problems.append("GetProcAddress 路径没抓到 —— GetProcAddress 拦截没生效")
     if gpa_off is None or gpa_off.get("error"):
         problems.append("GetProcAddress 路径的场景(拦截关闭)没有跑成功")
-    elif gpa_off.get("analysis") and gpa_off["analysis"]["hitCount"] > 0:
+    elif gpa_off.get("analysis") is None:
+        problems.append("关闭 GetProcAddress 拦截的负对照缺少 trace")
+    elif gpa_off["analysis"]["hitCount"] > 0:
         problems.append("关闭 GetProcAddress 拦截后仍然抓到了 —— 负对照失效, 判据无效")
 
     verdict = "PASS" if not problems else "FAIL"

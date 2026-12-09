@@ -9,6 +9,9 @@
 #define PSAPI_VERSION 2
 #include <psapi.h>
 #include <tlhelp32.h>
+#include <dxgi1_4.h>
+#include <wrl/client.h>
+#include <vector>
 
 #include "MemoryProbe.h"
 
@@ -18,6 +21,28 @@
 namespace mem {
 
 namespace {
+
+using Microsoft::WRL::ComPtr;
+std::vector<ComPtr<IDXGIAdapter3>> gpuAdapters;
+
+void sampleGpu(Snapshot &s)
+{
+    if (gpuAdapters.empty())
+        return;
+    quint64 local = 0;
+    quint64 nonLocal = 0;
+    for (const auto &adapter : gpuAdapters) {
+        DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+        if (FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
+            return;
+        local += info.CurrentUsage;
+        if (FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &info)))
+            return;
+        nonLocal += info.CurrentUsage;
+    }
+    s.gpuLocal = qint64(local);
+    s.gpuNonLocal = qint64(nonLocal);
+}
 
 quint64 currentThreadCount()
 {
@@ -41,18 +66,35 @@ quint64 currentThreadCount()
 
 } // namespace
 
-void Probe::trimProcessWorkingSet()
+void Probe::enableGpuSampling()
 {
-    // -1 表示"尽可能多地裁剪", 该调用不会释放任何提交量, 只是把冷页写回磁盘
-    EmptyWorkingSet(GetCurrentProcess());
+    ComPtr<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(factory.GetAddressOf()))))
+        return;
+    for (UINT index = 0; ; ++index) {
+        ComPtr<IDXGIAdapter1> adapter;
+        if (FAILED(factory->EnumAdapters1(index, adapter.GetAddressOf())))
+            break;
+        DXGI_ADAPTER_DESC1 desc{};
+        ComPtr<IDXGIAdapter3> query;
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)
+            && SUCCEEDED(adapter.As(&query)))
+            gpuAdapters.push_back(query);
+    }
 }
 
-Snapshot Probe::take(const QString &label, bool trimWorkingSet)
+bool Probe::trimProcessWorkingSet()
+{
+    // -1 表示"尽可能多地裁剪", 该调用不会释放任何提交量, 仅尝试将页面移出进程工作集
+    return EmptyWorkingSet(GetCurrentProcess()) != FALSE;
+}
+
+Snapshot Probe::take(const QString &label, bool trimWorkingSet, bool collectRegions)
 {
     Snapshot s;
     s.label = label;
+    sampleGpu(s);
     s.time = QDateTime::currentDateTime();
-    s.trimmed = trimWorkingSet;
 
     PROCESS_MEMORY_COUNTERS_EX pmc;
     ZeroMemory(&pmc, sizeof(pmc));
@@ -63,6 +105,7 @@ Snapshot Probe::take(const QString &label, bool trimWorkingSet)
         s.workingSet = pmc.WorkingSetSize;
         s.peakWorkingSet = pmc.PeakWorkingSetSize;
         s.privateUsage = pmc.PrivateUsage;
+        s.peakPrivateUsage = pmc.PeakPagefileUsage;
         s.pagefileUsage = pmc.PagefileUsage;
     }
 
@@ -74,13 +117,15 @@ Snapshot Probe::take(const QString &label, bool trimWorkingSet)
            == sizeof(mbi)) {
         const ULONG_PTR next = reinterpret_cast<ULONG_PTR>(mbi.BaseAddress) + mbi.RegionSize;
 
-        RegionInfo r;
-        r.base = reinterpret_cast<ULONG_PTR>(mbi.BaseAddress);
-        r.size = mbi.RegionSize;
-        r.state = mbi.State;
-        r.type = mbi.Type;
-        r.protect = mbi.Protect;
-        s.regions.append(r);
+        if (collectRegions) {
+            RegionInfo r;
+            r.base = reinterpret_cast<ULONG_PTR>(mbi.BaseAddress);
+            r.size = mbi.RegionSize;
+            r.state = mbi.State;
+            r.type = mbi.Type;
+            r.protect = mbi.Protect;
+            s.regions.append(r);
+        }
         ++s.regionCount;
 
         if (mbi.State != MEM_FREE)
@@ -112,14 +157,14 @@ Snapshot Probe::take(const QString &label, bool trimWorkingSet)
         s.handleCount = handles;
     s.threadCount = currentThreadCount();
 
-    if (trimWorkingSet) {
-        trimProcessWorkingSet();
+    if (trimWorkingSet && trimProcessWorkingSet()) {
         PROCESS_MEMORY_COUNTERS_EX p2;
         ZeroMemory(&p2, sizeof(p2));
         p2.cb = sizeof(p2);
         if (GetProcessMemoryInfo(GetCurrentProcess(),
                                  reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&p2),
                                  sizeof(p2))) {
+            s.trimmed = true;
             s.workingSetTrimmed = p2.WorkingSetSize;
         }
     }
@@ -170,7 +215,8 @@ QString Probe::formatBytes(quint64 bytes)
 
 QString Probe::formatDelta(qint64 bytes)
 {
-    const QString s = formatBytes(static_cast<quint64>(bytes < 0 ? 0 : bytes));
+    const quint64 magnitude = bytes < 0 ? quint64(-(bytes + 1)) + 1 : quint64(bytes);
+    const QString s = formatBytes(magnitude);
     if (bytes < 0)
         return QStringLiteral("-") + s;
     return QStringLiteral("+") + s;

@@ -7,11 +7,8 @@
 // ---------------------------------------------------------------------------
 // 进程内存探针 (Windows)
 // ---------------------------------------------------------------------------
-// 区分四类指标：
-//   * 工作内存 (Working Set)   —— 物理驻留页, Task Manager "内存"
-//   * 私有工作集 (Private WS)   —— Task Manager "内存(专用工作集)"
-//   * 提交量   (Commit)         —— 已提交/保留的物理页, PrivateUsage
-//   * 虚拟内存 (Virtual Size)   —— 进程占用的地址空间 (MEM_COMMIT + MEM_RESERVE)
+// 工作集是进程当前驻留页总量，包含共享页。PrivateUsage 是私有提交量。
+// virtualTotal 汇总已保留与已提交的地址区间。DXGI 分段用量按需采集。
 namespace mem {
 
 struct RegionInfo
@@ -31,8 +28,11 @@ struct Snapshot
 
     // ---- 工作内存 (物理驻留) ----
     quint64 workingSet = 0;            // 原始工作集
-    quint64 workingSetTrimmed = 0;     // EmptyWorkingSet 之后的真实驻留
+    quint64 workingSetTrimmed = 0;     // EmptyWorkingSet 成功后的瞬时驻留
     quint64 peakWorkingSet = 0;
+    quint64 peakPrivateUsage = 0;
+    qint64 gpuLocal = -1;
+    qint64 gpuNonLocal = -1;
 
     // ---- 提交量 ----
     quint64 privateUsage = 0;   // 私有提交 (Task Manager "提交大小")
@@ -57,7 +57,7 @@ struct Snapshot
 
 struct Delta
 {
-    qint64 workingSet = 0;          // 工作集增量 (未裁剪, 与任务管理器一致)
+    qint64 workingSet = 0;          // 两个原始工作集读数之差
     qint64 workingSetTrimmed = 0;    // 裁剪后的工作集增量
     qint64 workingSetReclaimable = 0;// 还能被 OS 换出的部分
     qint64 privateUsage = 0;
@@ -74,15 +74,16 @@ struct Delta
 class Probe
 {
 public:
-    // 取一次内存快照。trimWorkingSet = true 时, 先调用 EmptyWorkingSet 强制把
-    // 冷页换出, 再重新采样, 得到"真实占用"的数字。
-    static Snapshot take(const QString &label, bool trimWorkingSet = false);
+    // 取一次内存快照。trimWorkingSet = true 时, 先采集原始值，
+    // 再调用 EmptyWorkingSet 并采集裁剪后的工作集。
+    static Snapshot take(const QString &label, bool trimWorkingSet = false, bool collectRegions = false);
 
     // 后 - 前
     static Delta diff(const Snapshot &before, const Snapshot &after);
 
     // 让操作系统立刻收回物理页 (只影响工作集, 不影响提交量)
-    static void trimProcessWorkingSet();
+    static bool trimProcessWorkingSet();
+    static void enableGpuSampling();
 
     static QString formatBytes(quint64 bytes);
     static QString formatDelta(qint64 bytes);

@@ -45,6 +45,7 @@ struct StrategyResult
     mem::Snapshot base;         // 创建前基线
     mem::Snapshot afterCtor;    // 容器 (窗口/引擎) 构造完成
     mem::Snapshot afterCreate;  // QML 解析 + 对象树构建完成
+    mem::Snapshot readback;     // 离屏截图仍存活时
     mem::Snapshot afterRender;  // 首帧渲染完成
     mem::Snapshot afterRelease; // 释放 + 静默期结束
     mem::Snapshot afterReleaseTrimmed; // 释放后再强制裁剪工作集
@@ -57,7 +58,7 @@ struct StrategyResult
     mem::Delta residual;   // afterRelease - base        (残留)
     mem::Delta reclaimable; // afterReleaseTrimmed - afterRelease (还可被 OS 换出的)
 
-    int vanishedRegions = 0;
+    int vanishedRegions = -1;
 };
 
 struct CycleResult
@@ -87,6 +88,11 @@ struct RunReport
     // 常驻 QML 引擎的固定成本 (engine / component 场景才有):
     // 引擎 + 已加载的 QML 模块类型缓存, 在预热结束后采样。
     mem::Snapshot residentEngine;
+    bool trimBaseline = false;
+    bool control = false;
+    int warmupCycles = 0;
+    int measureCycles = 0;
+    int settleMs = 0;
     qint64 durationMs = 0;
 };
 
@@ -97,10 +103,13 @@ struct Options
     int warmupCycles = 1;
     int measureCycles = 3;
     int settleMs = 200;
-    bool verbose = false;
+    ReleaseStrategy strategy = ReleaseStrategy::DeleteImmediate;
+    bool control = false;
+    bool trimBaseline = false;
     // 离屏渲染: 窗口不上屏, 用 grabWindow() 强制渲染一帧。
     // 测量时每轮会新建/销毁 25 个窗口, 显示在桌面上会一直闪, 所以默认开启离屏。
     bool headless = true;
+    bool regions = false;
 };
 
 RunReport run(const Options &opts);

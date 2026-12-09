@@ -27,6 +27,7 @@ qt_add_executable(qml_memory_test
     src/PageScenario.cpp
     src/ReportWriter.h
     src/ReportWriter.cpp
+    src/StrategyWorkers.cpp
 )
 
 qt_add_resources(qml_memory_test "qml_resources"
@@ -48,7 +49,7 @@ target_link_libraries(qml_memory_test PRIVATE
 
 if(MSVC)
     target_compile_options(qml_memory_test PRIVATE /utf-8 /W4 /permissive-)
-    target_link_libraries(qml_memory_test PRIVATE psapi)
+    target_link_libraries(qml_memory_test PRIVATE psapi dxgi)
 endif()
 
 set_target_properties(qml_memory_test PROPERTIES
@@ -151,7 +152,7 @@ target_link_libraries(multipage_harness PRIVATE
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
-    psapi
+    psapi dxgi
 )
 qt_add_resources(multipage_harness "multipage_resources"
     PREFIX "/"

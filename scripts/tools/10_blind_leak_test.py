@@ -95,6 +95,9 @@ def main():
     ap.add_argument("--reuse", action="store_true", help="复用已有结果, 只重新评分")
     args = ap.parse_args()
 
+    if args.seeds < 1:
+        ap.error("--seeds 必须为正数")
+
     if not os.path.exists(EXE):
         print("找不到 harness: %s (先跑 scripts/build.ps1)" % EXE, file=sys.stderr)
         return 2
@@ -122,6 +125,7 @@ def main():
 
     # ---------------- 盲测轮次 ----------------
     rounds = []
+    grading_errors = []
     for i in range(args.seeds):
         seed = args.seed_start + i
         work = os.path.join(outdir, "seed%03d" % seed)
@@ -158,11 +162,15 @@ def main():
                           "--control-summary", ctrl_summary,
                           "--out", score])
         if rc != 0:
-            print("评分失败: %s" % se[-500:])
+            detail = (se or so).strip()[-500:] or "退出码 %d" % rc
+            grading_errors.append({"seed": seed, "error": detail})
+            print("[seed %d] 评分失败: %s" % (seed, detail))
             continue
         with open(score, encoding="utf-8") as fp:
             s = json.load(fp)
         s["blindCheckProblems"] = problems
+        if problems:
+            s["verdict"] = "FAIL"
         with open(score, "w", encoding="utf-8") as fp:
             json.dump(s, fp, ensure_ascii=False, indent=2)
 
@@ -203,7 +211,8 @@ def main():
             }
             for r in rounds
         ],
-        "passRate": (n_pass / len(rounds)) if rounds else 0.0,
+        "gradingErrors": grading_errors,
+        "passRate": n_pass / args.seeds,
         "confusionMatrix": matrix,
     }
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as fp:
@@ -255,14 +264,17 @@ def main():
             "Y" if r["checks"]["C4_rank"] else "N",
             r["verdict"], BT, top, BT))
     L.append("")
-    L.append("**通过率: %d / %d = %.1f%%**" % (n_pass, len(rounds), report["passRate"] * 100))
+    for failure in grading_errors:
+        L.append("- seed %d 评分失败：%s" % (failure["seed"], failure["error"]))
+    L.append("")
+    L.append("**通过率: %d / %d = %.1f%%**" % (n_pass, args.seeds, report["passRate"] * 100))
     L.append("")
     L.append("## 4. 混淆矩阵")
     L.append("")
     L.append("行 = 真值签名, 列 = 工具结论命中的签名 (命中且量级达标才计数)。")
     L.append("对角线高 = 工具在不知道答案的情况下, 每次都指对了地方。")
     L.append("")
-    L.append("| 真值 \ 工具 | " + " | ".join(SIGNATURES) + " |")
+    L.append(r"| 真值 \ 工具 | " + " | ".join(SIGNATURES) + " |")
     L.append("|---|" + "---:|" * len(SIGNATURES))
     for t in SIGNATURES:
         row = matrix.get(t, {})
@@ -286,9 +298,9 @@ def main():
         fp.write("\n".join(L) + "\n")
 
     print("")
-    print("通过率: %d/%d = %.1f%%" % (n_pass, len(rounds), report["passRate"] * 100))
+    print("通过率: %d/%d = %.1f%%" % (n_pass, args.seeds, report["passRate"] * 100))
     print("报告: %s" % os.path.join(outdir, "report.md"))
-    return 0
+    return 0 if n_pass == args.seeds else 1
 
 
 if __name__ == "__main__":

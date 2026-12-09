@@ -163,7 +163,7 @@ public:
         release(ReleaseStrategy::DeleteImmediate);
     }
 
-    bool create(mem::Snapshot *afterCtor, mem::Snapshot *afterCreate, QString *error)
+    bool create(mem::Snapshot *afterCtor, mem::Snapshot *afterCreate, QString *error, bool regions = false)
     {
         switch (m_kind) {
         case PageKind::View: {
@@ -234,11 +234,11 @@ public:
         }
         }
         if (afterCreate)
-            *afterCreate = mem::Probe::take(QStringLiteral("afterCreate"));
+            *afterCreate = mem::Probe::take(QStringLiteral("afterCreate"), false, regions && m_kind == PageKind::Component);
         return true;
     }
 
-    bool render()
+    bool render(mem::Snapshot *readback = nullptr)
     {
         if (m_kind == PageKind::Component)
             return true; // 没有窗口就没有场景图
@@ -250,6 +250,8 @@ public:
             // 窗口从不上屏, 测量时不会在桌面上反复闪;
             // 场景图、纹理、shader 的成本照样产生 (这正是要测的部分)。
             const QImage shot = m_window->grabWindow();
+            if (readback && !shot.isNull())
+                *readback = mem::Probe::take(QStringLiteral("readback"));
             return !shot.isNull();
         }
         m_window->show();
@@ -270,49 +272,24 @@ public:
             settle(50);
         }
 
-        // 2) 销毁页面
-        switch (m_kind) {
-        case PageKind::View: {
-            if (!m_view)
-                break;
-            if (s == ReleaseStrategy::DeleteImmediate
-                || s == ReleaseStrategy::ReleaseResourcesThenDelete) {
-                delete m_view;
-                m_view = nullptr;
-                m_window = nullptr;
-            } else {
-                m_view->deleteLater();
-                QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-                m_view = nullptr;      // 指针交给事件循环
-                m_window = nullptr;
-            }
-            break;
-        }
-        case PageKind::Engine: {
-            // 窗口连同页面对象树一起销毁, 但 QML 引擎常驻
-            if (m_window) {
-                delete m_window;
-                m_window = nullptr;
-            }
-            m_object = nullptr;      // 页面对象已随窗口的 contentItem 一起销毁
-            if (m_component) {
-                delete m_component;
-                m_component = nullptr;
-            }
-            break;
-        }
-        case PageKind::Component: {
-            if (m_object) {
-                delete m_object.data();
-                m_object = nullptr;
-            }
-            if (m_component) {
-                delete m_component;
-                m_component = nullptr;
-            }
-            break;
-        }
-        }
+        const bool immediate = s == ReleaseStrategy::DeleteImmediate
+                            || s == ReleaseStrategy::ReleaseResourcesThenDelete;
+        auto destroy = [immediate](QObject *object) {
+            if (!object)
+                return;
+            if (immediate)
+                delete object;
+            else
+                object->deleteLater();
+        };
+        if (m_object && (!m_window || m_object->parent() != m_window->contentItem()))
+            destroy(m_object.data());
+        destroy(m_window ? m_window : m_view);
+        destroy(m_component);
+        m_object = nullptr;
+        m_view = nullptr;
+        m_window = nullptr;
+        m_component = nullptr;
 
         // 3) 冲刷事件队列
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -366,6 +343,12 @@ RunReport run(const Options &opts)
 {
     RunReport rep;
     rep.kind = opts.kind;
+    rep.control = opts.control;
+    rep.trimBaseline = opts.trimBaseline;
+    rep.warmupCycles = opts.warmupCycles;
+    rep.measureCycles = opts.measureCycles;
+    rep.settleMs = opts.settleMs;
+    rep.cycles.reserve(opts.measureCycles);
     rep.pageSource = opts.pageUrl.toString();
     rep.processStart = mem::Probe::take(QStringLiteral("processStart"));
 
@@ -389,7 +372,10 @@ RunReport run(const Options &opts)
             rep.qmlWarnings << QStringLiteral("预热失败: %1").arg(err);
             break;
         }
-        h.render();
+        if (!h.render()) {
+            rep.qmlWarnings << QStringLiteral("预热渲染失败");
+            break;
+        }
         h.release(ReleaseStrategy::DeleteImmediate);
         settle(opts.settleMs);
     }
@@ -400,57 +386,69 @@ RunReport run(const Options &opts)
         rep.residentEngine = mem::Probe::take(QStringLiteral("residentEngine"));
     }
 
-    // ---- 释放策略矩阵 ----
-    for (ReleaseStrategy s : allStrategies()) {
+    const ReleaseStrategy s = opts.strategy;
+    auto measureStrategy = [&]() {
         StrategyResult r;
         r.strategy = s;
         r.key = strategyKey(s);
         r.name = strategyName(s);
         r.description = strategyDescription(s);
 
-        // 每种释放手段都从同一个"干净基线"开始, 否则上一轮残留会影响对比
-        mem::Probe::trimProcessWorkingSet();
+        const bool gc = s == ReleaseStrategy::DeferredWithGc || s == ReleaseStrategy::DeferredWithGcAndTrim;
+        const bool releaseResources = s == ReleaseStrategy::ReleaseResourcesThenDelete
+                                   || s == ReleaseStrategy::ReleaseResourcesDeferred;
+        if ((gc && !residentEngine) || (releaseResources && opts.kind == PageKind::Component)) {
+            r.supported = false;
+            r.note = gc ? QStringLiteral("此模型没有常驻引擎") : QStringLiteral("此模型没有窗口资源");
+            rep.strategies.append(r);
+            return;
+        }
+        if (opts.trimBaseline && !mem::Probe::trimProcessWorkingSet())
+            rep.qmlWarnings << QStringLiteral("基线工作集裁剪失败");
         settle(50);
         r.base = mem::Probe::take(QStringLiteral("base"));
 
         PageHarness h(opts.kind, opts.pageUrl, residentEngine, opts.headless);
         QString err;
-        if (!h.create(&r.afterCtor, &r.afterCreate, &err)) {
+        if (opts.control) {
+            r.afterCtor = mem::Probe::take(QStringLiteral("afterCtor"));
+            r.afterCreate = mem::Probe::take(QStringLiteral("afterCreate"), false, opts.regions && opts.kind == PageKind::Component);
+        } else if (!h.create(&r.afterCtor, &r.afterCreate, &err, opts.regions)) {
             r.supported = false;
             r.note = err;
             rep.qmlWarnings << QStringLiteral("[%1] %2").arg(r.key, err);
             rep.strategies.append(r);
-            continue;
+            return;
         }
 
-        const bool rendered = h.render();
+        if (opts.control && opts.headless && opts.kind != PageKind::Component)
+            r.readback = mem::Probe::take(QStringLiteral("readback"));
+        const bool rendered = opts.control || opts.kind == PageKind::Component || h.render(&r.readback);
         if (!rendered) {
             r.supported = false;
             r.note = QStringLiteral("首帧渲染超时, 该组合无法测量场景图开销");
             rep.qmlWarnings << QStringLiteral("[%1] %2").arg(r.key, r.note);
             rep.strategies.append(r);
             h.release(ReleaseStrategy::DeleteImmediate);
-            continue;
+            return;
         }
-        r.afterRender = mem::Probe::take(QStringLiteral("afterRender"));
+        r.afterRender = opts.kind == PageKind::Component ? r.afterCreate
+            : mem::Probe::take(QStringLiteral("afterRender"), false, opts.regions);
 
         h.release(s);
         settle(opts.settleMs);
-        r.afterRelease = mem::Probe::take(QStringLiteral("afterRelease"));
-        // 再强制裁剪一次, 看还有多少物理页能被 OS 立刻收回
-        r.afterReleaseTrimmed = mem::Probe::take(QStringLiteral("afterReleaseTrimmed"), true);
-
+        r.afterRelease = mem::Probe::take(QStringLiteral("afterRelease"), false, opts.regions);
         r.ctorCost = mem::Probe::diff(r.base, r.afterCtor);
         r.qmlCost = mem::Probe::diff(r.afterCtor, r.afterCreate);
         r.sgCost = mem::Probe::diff(r.afterCreate, r.afterRender);
         r.createCost = mem::Probe::diff(r.base, r.afterRender);
         r.returned = mem::Probe::diff(r.afterRelease, r.afterRender);
         r.residual = mem::Probe::diff(r.base, r.afterRelease);
-        // 可回收量 = 强制裁剪后的驻留 - 裁剪前的驻留 (负数表示 OS 能收回这么多)
-        r.reclaimable = mem::Probe::diff(r.afterRelease, r.afterReleaseTrimmed);
-        r.reclaimable.workingSet = static_cast<qint64>(r.afterReleaseTrimmed.workingSetTrimmed)
-                                 - static_cast<qint64>(r.afterRelease.workingSet);
-        r.vanishedRegions = mem::Probe::countDisappearedRegions(r.afterRender, r.afterRelease);
+        if (opts.regions)
+            r.vanishedRegions = mem::Probe::countDisappearedRegions(r.afterRender, r.afterRelease);
+        r.afterCreate.regions = {};
+        r.afterRender.regions = {};
+        r.afterRelease.regions = {};
 
         out() << "  [" << r.key << "] 创建=" << mem::Probe::formatDelta(r.createCost.workingSet)
               << " 工作集 / 归还=" << mem::Probe::formatDelta(r.returned.workingSet)
@@ -459,30 +457,32 @@ RunReport run(const Options &opts)
               << " 归还=" << mem::Probe::formatDelta(r.returned.privateUsage) << Qt::endl;
 
         rep.strategies.append(r);
-    }
+    };
+    measureStrategy();
 
     // ---- 循环测试: 反复创建/销毁, 看有没有累积泄漏 ----
-    for (ReleaseStrategy s : allStrategies()) {
+    if (rep.strategies.first().supported) {
         const QString key = strategyKey(s);
         for (int i = 0; i < opts.measureCycles; ++i) {
             CycleResult c;
             c.index = i;
             c.strategyKey = key;
-            mem::Probe::trimProcessWorkingSet();
+            if (opts.trimBaseline && !mem::Probe::trimProcessWorkingSet())
+                rep.qmlWarnings << QStringLiteral("循环基线工作集裁剪失败");
             settle(50);
             c.base = mem::Probe::take(QStringLiteral("cycle-base"));
             {
                 PageHarness h(opts.kind, opts.pageUrl, residentEngine, opts.headless);
                 QString err;
-                if (!h.create(nullptr, nullptr, &err)) {
+                if (!opts.control && !h.create(nullptr, nullptr, &err)) {
                     rep.qmlWarnings << QStringLiteral("循环测试失败: %1").arg(err);
                     break;
                 }
-                if (!h.render()) {
+                if (opts.kind != PageKind::Component && !opts.control && !h.render()) {
                     rep.qmlWarnings << QStringLiteral("循环测试: 首帧渲染超时");
                     break;
                 }
-                c.afterRender = mem::Probe::take(QStringLiteral("cycle-render"));
+                c.afterRender = mem::Probe::take(opts.kind == PageKind::Component ? QStringLiteral("cycle-create") : QStringLiteral("cycle-render"));
                 h.release(s);
                 settle(opts.settleMs);
                 c.afterRelease = mem::Probe::take(QStringLiteral("cycle-release"));
@@ -494,7 +494,7 @@ RunReport run(const Options &opts)
     }
 
     // 销毁常驻引擎后再采样进程末状态: 这样进程级增量反映的是"完整清理后还剩多少",
-    // 能直接暴露真正的泄漏 (而不是把常驻引擎算进去)。
+    // 进程级残留还包含分配器、框架缓存和采样开销，须结合空操作对照解释。
     if (residentEngine) {
         delete residentEngine;
         residentEngine = nullptr;
@@ -502,6 +502,13 @@ RunReport run(const Options &opts)
     }
 
     rep.processEnd = mem::Probe::take(QStringLiteral("processEnd"));
+    if (rep.strategies.first().supported) {
+        auto &result = rep.strategies.first();
+        result.afterReleaseTrimmed = mem::Probe::take(QStringLiteral("postRunTrim"), true);
+        const auto &snap = result.afterReleaseTrimmed;
+        if (snap.trimmed)
+            result.reclaimable.workingSet = qint64(snap.workingSetTrimmed) - qint64(snap.workingSet);
+    }
     rep.durationMs = totalTimer.elapsed();
     return rep;
 }

@@ -123,6 +123,8 @@ if ((Test-Path $windeploy) -and (Test-Path $harness)) {
     $qmlSrc = Join-Path $root "src\multipage\qml"
     & $windeploy --release --no-translations --no-opengl-sw --qmldir $qmlSrc $harness | Out-Null
     if ($LASTEXITCODE -eq 0) {
+        # windeployqt 默认只部署 qwindows；自然基线测量默认使用 offscreen。
+        Copy-Item -LiteralPath (Join-Path $QtDir "plugins\platforms\qoffscreen.dll") -Destination (Join-Path $outDir "platforms") -Force
         $qtDlls = @(Get-ChildItem $outDir -Filter "Qt6*.dll" -ErrorAction SilentlyContinue).Count
         $qmlMods = @(Get-ChildItem (Join-Path $outDir "qml\QtQuick") -Directory -ErrorAction SilentlyContinue).Count
         Write-Host ("已部署 Qt 运行库 (" + $qtDlls + " 个 DLL) 与 QML 模块 (" + $qmlMods + " 个 QtQuick 子模块) -> " + $outDir)

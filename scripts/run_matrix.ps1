@@ -11,13 +11,15 @@ param(
     [int]$SettleMs = 200,
     [int]$Warmup = 1,
     [string]$QtBin = "D:\Qt\6.8.3\msvc2022_64\bin",
+    [string]$ReportPath = "docs\qml-memory-report.md",
     [switch]$ShowWindow
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $exePath = Join-Path $root $Exe
-$outPath = Join-Path $root $OutDir
+$outPath = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $root $OutDir }
+if (-not [IO.Path]::IsPathRooted($ReportPath)) { $ReportPath = Join-Path $root $ReportPath }
 
 if (-not (Test-Path $exePath)) {
     Write-Error "找不到可执行文件: $exePath (请先编译)"
@@ -39,6 +41,7 @@ $combos = @(
     @{ platform = 'offscreen'; rhi = 'software'; loop = 'basic';    kind = 'component' }
 )
 
+$failedConfigs = @()
 foreach ($c in $combos) {
     $tag = "{0}_{1}_{2}_{3}" -f $c.kind, $c.platform, $c.rhi, $c.loop
     $json = Join-Path $outPath "$tag.json"
@@ -64,8 +67,13 @@ foreach ($c in $combos) {
     & $exePath @appArgs *> $log
 
     if ($LASTEXITCODE -ne 0) {
+        $failedConfigs += $tag
         Write-Warning "$tag 退出码 $LASTEXITCODE, 详见 $log"
     }
+}
+
+if ($failedConfigs.Count) {
+    throw ("以下配置失败，详见对应日志：" + ($failedConfigs -join ", "))
 }
 
 Write-Host "结果已输出到 $outPath" -ForegroundColor Green
@@ -73,6 +81,7 @@ Write-Host "结果已输出到 $outPath" -ForegroundColor Green
 $python = (Get-Command python -ErrorAction SilentlyContinue).Source
 if (-not $python) { $python = 'D:\Python3.10.11\python.exe' }
 if (Test-Path $python) {
-    & $python (Join-Path $root 'scripts\build_report.py') --results $outPath --out (Join-Path $root 'docs\qml-memory-report.md')
-    Write-Host "报告已生成: docs\qml-memory-report.md" -ForegroundColor Green
+    & $python (Join-Path $root 'scripts\build_report.py') --results $outPath --out $ReportPath
+    if ($LASTEXITCODE -ne 0) { throw "生成汇总报告失败" }
+    Write-Host "报告已生成: $ReportPath" -ForegroundColor Green
 }

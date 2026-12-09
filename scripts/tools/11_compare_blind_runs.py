@@ -27,7 +27,7 @@
 
 退出码
 ------
-    0 = 结论层完全一致 (verdict / 四条判据 / 命中站点 逐轮相同)
+    0 = 结论层完全一致 (verdict / 四条判据 / 命中站点逐轮相同，矩阵对角线一致)
     2 = 结论层有差异 (至少一轮的 verdict / 判据 / 命中站点不同)
     1 = 用法或数据错误
 """
@@ -283,13 +283,14 @@ def main(argv=None):
                 o["baselineHit"], o["replicaHit"],
                 o["baselineMB"], o["replicaMB"], o["controlMB"]))
 
-    conclusion_same = verdict_same == len(rows) and checks_same == len(rows) and site_same == len(rows)
+    conclusion_same = (verdict_same == checks_same == site_same == len(rows)
+                       and diag_same == len(matrix))
     print("")
     print("=" * 72)
     if conclusion_same:
-        print("结论: 结论层完全一致 (verdict / 四条判据 / 命中站点 逐轮相同)")
+        print("结论: 结论层完全一致 (verdict / 四条判据 / 命中站点逐轮相同，矩阵对角线一致)")
     else:
-        print("结论: 结论层存在差异, 见上面列出的轮次")
+        print("结论: 结论层存在差异, 见逐轮结果和混淆矩阵")
     print("=" * 72)
 
     result = {

@@ -41,6 +41,8 @@ def load_runs(results_dir):
     for path in sorted(glob.glob(os.path.join(results_dir, "*.json"))):
         with open(path, "r", encoding="utf-8") as fp:
             data = json.load(fp)
+        if not isinstance(data, dict) or not isinstance(data.get("strategies"), list):
+            continue
         data.setdefault("meta", {})["_file"] = os.path.basename(path)
         runs.append(data)
     return runs
@@ -60,7 +62,7 @@ def section_create_cost(runs):
     out = []
     out.append("## 1. 创建一个 QML 页面需要多少内存")
     out.append("")
-    out.append("下表是每种运行配置下, 页面从创建到首帧渲染完成的内存增量 (相对裁剪后的干净基线)。")
+    out.append("下表是每种运行配置下, 页面从创建到首帧渲染完成的内存增量 (相对各次创建前的基线)。")
     out.append("")
     out.append("| 运行配置 | 虚拟内存 | 提交量 | 工作集 | 其中: QML 对象树 | 其中: 场景图/渲染 |")
     out.append("| --- | --- | --- | --- | --- | --- |")
@@ -76,7 +78,7 @@ def section_create_cost(runs):
             fmt_mb(d["createCost"]["privateUsage"]),
             fmt_mb(d["createCost"]["workingSet"]),
             fmt_mb(d["qmlCost"]["workingSet"]),
-            fmt_mb(d["sgCost"]["workingSet"]),
+            fmt_mb(d["sgCost"]["workingSet"]) if d.get("sgCost") else "不适用",
         ))
     out.append("")
     return out
@@ -84,8 +86,8 @@ def section_create_cost(runs):
 
 def render_path_key(run):
     m = run.get("meta", {})
-    return "|".join([m.get("pageKind", "?"), m.get("platform", "?"),
-                      m.get("rhiBackend", "?"), m.get("renderLoop", "?")])
+    return tuple(m.get(k) for k in ("pageKind", "platform", "rhiBackend", "renderLoop",
+                                    "baseline", "warmupCycles", "measureCycles", "settleMs", "control"))
 
 
 def section_render_path(runs, swap_runs):
@@ -98,7 +100,7 @@ def section_render_path(runs, swap_runs):
     out.append("- **离屏渲染 (默认)**: 窗口不上屏, 用 `QQuickWindow::grabWindow()` 把场景图渲染到"
                "一张离屏纹理 (FBO)。没有交换链, 也不会在桌面上反复闪窗口, 适合自动化测量。")
     out.append("- **可见窗口 (交换链)**: 窗口真的显示出来, 场景图渲染到交换链。"
-               "**这才是桌面应用窗口的真实成本**, 用 `scripts\run_matrix.ps1 -ShowWindow` 复现, "
+               "**这才是桌面应用窗口的真实成本**, 用 `scripts/run_matrix.ps1 -ShowWindow` 复现, "
                "数据存档在 `results/swapchain/`。")
     out.append("")
     swap_by_key = dict((render_path_key(r), r) for r in swap_runs)
@@ -125,9 +127,7 @@ def section_render_path(runs, swap_runs):
                 run_title(run),
                 fmt_mb(d1["virtualTotal"]), fmt_mb(d1["privateUsage"]), fmt_mb(d1["workingSet"])))
     out.append("")
-    out.append("**两条路径下, 本报告的三个核心结论完全一致**: 提交量在页面销毁后都会归还; "
-               "工作集都不会自动归还; 只有 `EmptyWorkingSet()` 能把工作集立刻压下去。"
-               "差别只在交换链本身的固定开销上。")
+    out.append("两条路径的差值包含窗口、渲染后端和驱动的进程级开销。")
     out.append("")
     return out
 
@@ -175,13 +175,13 @@ def section_release(runs):
     out.append("")
     out.append("- **归还** = 释放后回到基线的量 (正数表示确实还给系统了)")
     out.append("- **残留** = 释放完仍然占着的量")
-    out.append("- **还能换出** = 释放后再调用 EmptyWorkingSet, OS 还能强行收回的物理页 (负数 = 能收回多少)")
+    out.append("- **裁剪变化** = 实际执行诊断裁剪时的工作集变化。新格式在进程末次自然采样之后执行。")
     out.append("")
     for run in runs:
         meta = run.get("meta", {})
         out.append("### %s" % run_title(run))
         out.append("")
-        out.append("| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 还能换出 |")
+        out.append("| 释放手段 | 归还虚拟内存 | 归还提交量 | 归还工作集 | 残留虚拟内存 | 残留提交量 | 残留工作集 | 裁剪变化 |")
         out.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
         for s in run.get("strategies", []):
             if not s.get("supported"):
@@ -196,7 +196,7 @@ def section_release(runs):
                 fmt_mb(d["residual"]["virtualTotal"]),
                 fmt_mb(d["residual"]["privateUsage"]),
                 fmt_mb(d["residual"]["workingSet"]),
-                fmt_mb(d["reclaimable"]["workingSet"]),
+                fmt_mb(d["reclaimable"]["workingSet"]) if d.get("reclaimable") else "未采集",
             ))
         out.append("")
     return out
@@ -207,7 +207,7 @@ def section_cycles(runs):
     out.append("## 5. 反复创建/销毁是否累积泄漏")
     out.append("")
     out.append("同一进程内连续创建并释放页面, 观察每轮结束后的残留量。")
-    out.append("残留基本不随轮次增长 = 没有累积泄漏。")
+    out.append("结合释放后私有提交量的绝对值、空操作对照与存活分配栈判断持续增长。")
     out.append("")
     for run in runs:
         meta = run.get("meta", {})
@@ -219,16 +219,17 @@ def section_cycles(runs):
             by_strategy.setdefault(c["strategy"], []).append(c)
         out.append("### %s" % run_title(run))
         out.append("")
-        out.append("| 释放手段 | 轮次 | 创建成本(工作集) | 释放后残留(工作集) | 残留(提交量) |")
-        out.append("| --- | --- | --- | --- | --- |")
+        out.append("| 释放手段 | 轮次 | 创建成本(工作集) | 释放后残留(工作集) | 残留(提交量) | 释放后私有提交量 |")
+        out.append("| --- | --- | --- | --- | --- | --- |")
         for strategy, items in by_strategy.items():
             for c in items:
-                out.append("| %s | %d | %s | %s | %s |" % (
+                out.append("| %s | %d | %s | %s | %s | %.2f MB |" % (
                     strategy,
                     c["index"],
                     fmt_mb(c["createCost"]["workingSet"]),
                     fmt_mb(c["residual"]["workingSet"]),
                     fmt_mb(c["residual"]["privateUsage"]),
+                    mb(c["afterRelease"]["privateUsage"]),
                 ))
         out.append("")
     return out
@@ -238,8 +239,7 @@ def section_process(runs):
     out = []
     out.append("## 6. 整轮测试后的进程级变化")
     out.append("")
-    out.append("进程末状态是在**所有页面释放、并且常驻 QML 引擎也被销毁之后**采样的, "
-               "所以这一列反映的是 `完整清理之后还剩多少`, 用来判断有没有真正的泄漏。")
+    out.append("进程末状态包含运行库、分配器缓存与测量记录。结合空操作对照及存活分配栈解释差值。")
     out.append("")
     out.append("| 运行配置 | 虚拟内存变化 | 提交量变化 | 工作集变化 | 线程变化 |")
     out.append("| --- | --- | --- | --- | --- |")
@@ -562,6 +562,27 @@ def section_conclusion(runs, swap_runs):
 
 def build(results_dir):
     runs = load_runs(results_dir)
+    if any(r.get("meta", {}).get("baseline") for r in runs):
+        out = ["# QML 页面内存测量", "", "各配置按实际采样基线分组。阶段差值为进程净变化。", ""]
+        for run in runs:
+            meta = run["meta"]
+            out.extend(["## " + run_title(run), "",
+                        "工作集基线：%s。" % meta.get("baseline", "历史裁剪基线"), ""])
+            out.extend(section_create_cost([run]))
+            out.extend(section_release([run]))
+            out.extend(section_cycles([run]))
+            if run.get("residentEngine"):
+                out.extend(section_resident_engine([run]))
+            for process in run.get("processes", []):
+                out.append("### " + process["strategy"])
+                out.extend(section_process([process]))
+            if run.get("control"):
+                out.extend(["### 同配置空操作对照", ""])
+                out.extend(section_cycles([run["control"]]))
+        swap_runs = load_runs(os.path.join(results_dir, "swapchain"))
+        if swap_runs:
+            out.extend(section_render_path(runs, swap_runs))
+        return NL.join(out) + NL
     if not runs:
         return "# QML 页面内存占用测试报告" + NL + NL + "没有找到结果文件, 请先运行 scripts/run_matrix.ps1。" + NL
 

@@ -21,6 +21,7 @@
 #include "MemoryProbe.h"
 #include "PageScenario.h"
 #include "ReportWriter.h"
+#include "StrategyWorkers.h"
 
 // ---------------------------------------------------------------------------
 // 日志探针: 给每一条 Qt 日志都打上"当前内存状态"标签,
@@ -50,19 +51,18 @@ void probeMessageHandler(QtMsgType type, const QMessageLogContext &, const QStri
 {
     QMutexLocker locker(&g_logMutex);
     if (g_probeEnabled) {
-        if (!g_probeTimer.isValid())
-            g_probeTimer.start();
-        if (g_probeTimer.elapsed() > 250) {
+        if (!g_probeTimer.isValid() || g_probeTimer.elapsed() > 250) {
             g_probeSnapshot = mem::Probe::take(QStringLiteral("probe"), false);
-            g_probeTimer.restart();
+            g_probeTimer.start();
         }
     }
     QTextStream out(stdout);
-    out << "[" << g_phase << "][" << levelName(type) << "]"
-        << " ws=" << mem::Probe::formatBytes(g_probeSnapshot.workingSet)
-        << " commit=" << mem::Probe::formatBytes(g_probeSnapshot.privateUsage)
-        << " virt=" << mem::Probe::formatBytes(g_probeSnapshot.virtualTotal)
-        << " | " << msg << Qt::endl;
+    out << "[" << g_phase << "][" << levelName(type) << "]";
+    if (g_probeEnabled)
+        out << " ws=" << mem::Probe::formatBytes(g_probeSnapshot.workingSet)
+            << " commit=" << mem::Probe::formatBytes(g_probeSnapshot.privateUsage)
+            << " virt=" << mem::Probe::formatBytes(g_probeSnapshot.virtualTotal);
+    out << " | " << msg << Qt::endl;
 }
 
 } // namespace
@@ -79,22 +79,22 @@ int main(int argc, char *argv[])
     parser.addVersionOption();
 
     const QCommandLineOption optPlatform(QStringList() << QStringLiteral("platform"),
-        QStringLiteral("QT_QPA_PLATFORM: windows | offscreen"), QStringLiteral("offscreen"));
+        QStringLiteral("QT_QPA_PLATFORM: windows | offscreen"), QStringLiteral("platform"), QStringLiteral("offscreen"));
     const QCommandLineOption optRhi(QStringList() << QStringLiteral("rhi"),
         QStringLiteral("QSG_RHI_BACKEND: software | d3d11 | d3d12 | vulkan"),
-        QStringLiteral("software"));
+        QStringLiteral("backend"), QStringLiteral("software"));
     const QCommandLineOption optLoop(QStringList() << QStringLiteral("render-loop"),
-        QStringLiteral("QSG_RENDER_LOOP: basic | threaded"), QStringLiteral("basic"));
+        QStringLiteral("QSG_RENDER_LOOP: basic | threaded"), QStringLiteral("loop"), QStringLiteral("basic"));
     const QCommandLineOption optKind(QStringList() << QStringLiteral("kind"),
-        QStringLiteral("页面模型: view | engine | component"), QStringLiteral("view"));
+        QStringLiteral("页面模型: view | engine | component"), QStringLiteral("kind"), QStringLiteral("view"));
     const QCommandLineOption optQml(QStringList() << QStringLiteral("qml"),
         QStringLiteral("要测试的 QML 文件路径 (默认为内置测试页面)"), QStringLiteral("path"));
     const QCommandLineOption optWarmup(QStringList() << QStringLiteral("warmup"),
-        QStringLiteral("预热轮次 (消化一次性开销)"), QStringLiteral("1"));
+        QStringLiteral("预热轮次 (消化一次性开销)"), QStringLiteral("count"), QStringLiteral("1"));
     const QCommandLineOption optCycles(QStringList() << QStringLiteral("cycles"),
-        QStringLiteral("循环测试轮次"), QStringLiteral("3"));
+        QStringLiteral("循环测试轮次"), QStringLiteral("count"), QStringLiteral("3"));
     const QCommandLineOption optSettle(QStringList() << QStringLiteral("settle-ms"),
-        QStringLiteral("每个阶段之间的静默时间 (毫秒)"), QStringLiteral("200"));
+        QStringLiteral("每个阶段之间的静默时间 (毫秒)"), QStringLiteral("ms"), QStringLiteral("200"));
     const QCommandLineOption optJson(QStringList() << QStringLiteral("json"),
         QStringLiteral("JSON 结果输出路径"), QStringLiteral("path"));
     const QCommandLineOption optMarkdown(QStringList() << QStringLiteral("markdown"),
@@ -104,6 +104,16 @@ int main(int argc, char *argv[])
     const QCommandLineOption optShowWindow(QStringList() << QStringLiteral("show-window"),
         QStringLiteral("让测量窗口真正显示在桌面上 (默认离屏渲染, 避免测量时窗口反复闪烁)"));
 
+    QCommandLineOption strategy("strategy", "单独测量指定释放策略", "key");
+    QCommandLineOption control("control", "预热后执行空操作采样对照");
+    QCommandLineOption trimBaseline("trim-baseline", "测量强制裁剪后的页面恢复成本");
+    QCommandLineOption gpu("gpu-memory", "采集 DXGI 硬件适配器节点 0 的进程显存用量");
+    QCommandLineOption regions("regions", "采集释放前后的地址区间明细用于比对");
+    parser.addOption(regions);
+    parser.addOption(gpu);
+    parser.addOption(strategy);
+    parser.addOption(control);
+    parser.addOption(trimBaseline);
     parser.addOption(optPlatform);
     parser.addOption(optRhi);
     parser.addOption(optLoop);
@@ -126,6 +136,8 @@ int main(int argc, char *argv[])
 
     // 必须在 QGuiApplication 构造之前设置
     qputenv("QT_QPA_PLATFORM", parser.value(optPlatform).toLocal8Bit());
+    if (parser.value(optRhi) == QStringLiteral("software"))
+        qputenv("QT_QUICK_BACKEND", "software");
     qputenv("QSG_RHI_BACKEND", parser.value(optRhi).toLocal8Bit());
     qputenv("QSG_RENDER_LOOP", parser.value(optLoop).toLocal8Bit());
     qputenv("QT_LOGGING_RULES",
@@ -134,11 +146,32 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("qml_memory_test"));
 
+    if (!parser.isSet(strategy))
+        return runStrategyWorkers(cliArgs.mid(1), parser.value(optJson), parser.value(optMarkdown),
+                                  parser.isSet(control));
+
+    if (parser.isSet(gpu))
+        mem::Probe::enableGpuSampling();
     g_probeEnabled = !parser.isSet(optNoProbe);
     qInstallMessageHandler(probeMessageHandler);
 
     // ---- 解析参数 ----
     scenario::Options opts;
+    opts.trimBaseline = parser.isSet(trimBaseline);
+    opts.regions = parser.isSet(regions);
+    opts.control = parser.isSet(control);
+    bool knownStrategy = false;
+    for (auto candidate : scenario::allStrategies()) {
+        if (scenario::strategyKey(candidate) == parser.value(strategy)) {
+            opts.strategy = candidate;
+            knownStrategy = true;
+            break;
+        }
+    }
+    if (!knownStrategy) {
+        QTextStream(stderr) << "未知释放策略: " << parser.value(strategy) << Qt::endl;
+        return 2;
+    }
     const QString kind = parser.value(optKind);
     if (kind == QStringLiteral("engine"))
         opts.kind = scenario::PageKind::Engine;
@@ -166,8 +199,8 @@ int main(int argc, char *argv[])
 
     QTextStream out(stdout);
     out << "=== QML 页面内存测试 ===" << Qt::endl;
-    out << "平台=" << rep.platform << "  RHI=" << rep.rhiBackend
-        << "  渲染循环=" << rep.renderLoop << Qt::endl;
+    out << "平台=" << parser.value(optPlatform) << "  RHI=" << parser.value(optRhi)
+        << "  渲染循环=" << parser.value(optLoop) << Qt::endl;
     out << "页面模型=" << scenario::pageKindName(opts.kind)
         << "  QML=" << opts.pageUrl.toString() << Qt::endl;
     out << Qt::endl;
@@ -182,10 +215,10 @@ int main(int argc, char *argv[])
     g_phase = QStringLiteral("report");
     const QString jsonPath = parser.value(optJson);
     const QString mdPath = parser.value(optMarkdown);
-    if (!jsonPath.isEmpty())
-        report::writeJson(jsonPath, rep);
-    if (!mdPath.isEmpty())
-        report::writeMarkdown(mdPath, rep);
+    if (!jsonPath.isEmpty() && !report::writeJson(jsonPath, rep))
+        return 2;
+    if (!mdPath.isEmpty() && !report::writeMarkdown(mdPath, rep))
+        return 2;
 
     // ---- 控制台摘要 ----
     g_phase = QStringLiteral("summary");
@@ -214,8 +247,8 @@ int main(int argc, char *argv[])
         << mem::Probe::formatDelta(static_cast<qint64>(rep.processEnd.privateUsage)
                                    - static_cast<qint64>(rep.processStart.privateUsage))
         << " | 工作集 "
-        << mem::Probe::formatDelta(static_cast<qint64>(rep.processEnd.workingSetTrimmed)
-                                   - static_cast<qint64>(rep.processStart.workingSetTrimmed))
+        << mem::Probe::formatDelta(static_cast<qint64>(rep.processEnd.workingSet)
+                                   - static_cast<qint64>(rep.processStart.workingSet))
         << Qt::endl;
 
     if (!jsonPath.isEmpty())
@@ -223,5 +256,5 @@ int main(int argc, char *argv[])
     if (!mdPath.isEmpty())
         out << "Markdown: " << QFileInfo(mdPath).absoluteFilePath() << Qt::endl;
 
-    return 0;
+    return rep.qmlWarnings.isEmpty() ? 0 : 1;
 }
